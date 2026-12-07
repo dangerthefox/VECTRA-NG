@@ -129,7 +129,7 @@ class CameraPage(QWidget):
                 "python -m pip install -e ".[vision]""
             )
             return
-        import cv2
+        import cv2  # type: ignore[import-not-found]
 
         self._cv2 = cv2
         self.stop_preview()
@@ -288,6 +288,7 @@ class VectraMainWindow(QMainWindow):
         for index, (name, description) in enumerate(NAV_ITEMS):
             button = QPushButton(f"  {name}")
             button.setCheckable(True)
+            button.setToolTip(description)
             button.setMinimumHeight(42)
             button.clicked.connect(lambda checked=False, i=index: self.navigate(i))
             self._nav_buttons.append(button)
