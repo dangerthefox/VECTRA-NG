@@ -60,9 +60,12 @@ class CalibrationPage(QWidget):
         load = QPushButton("Load profile")
         load.setObjectName("primary")
         load.clicked.connect(self.load_profile)
+        import_button = QPushButton("Import JSON…")
+        import_button.clicked.connect(self.import_profile)
         row.addWidget(self.profile_select, 1)
         row.addWidget(refresh)
         row.addWidget(load)
+        row.addWidget(import_button)
         layout.addLayout(row)
         self.profile_status = QLabel("No calibration profile loaded.")
         self.profile_status.setObjectName("muted")
@@ -100,6 +103,30 @@ class CalibrationPage(QWidget):
                 "No saved profiles found. Use the calibration API to create one; "
                 "the guided wizard is not connected yet."
             )
+
+    def import_profile(self) -> None:
+        source, _selected_filter = QFileDialog.getOpenFileName(
+            self,
+            "Import VECTRA calibration profile",
+            str(Path.home()),
+            "Calibration profiles (*.json);;All files (*.*)",
+        )
+        if not source:
+            return
+        source_path = Path(source)
+        try:
+            from vectra.calibration import CalibrationStore
+
+            profile = CalibrationStore(source_path.parent).load(source_path.stem)
+            self._services.calibration_store.save(profile)
+        except Exception as exc:
+            self.profile_status.setText(f"Profile import failed: {exc}")
+            return
+        self.refresh_profiles()
+        self.profile_select.setCurrentIndex(
+            self.profile_select.findData(profile.profile_id)
+        )
+        self.profile_status.setText(f"Imported calibration profile {profile.profile_id}.")
 
     def load_profile(self) -> None:
         profile_id = self.profile_select.currentData()
