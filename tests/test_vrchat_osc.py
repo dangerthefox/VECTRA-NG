@@ -122,6 +122,7 @@ def test_vrchat_output_validates_destination_and_closes_transport() -> None:
     output.close()
     assert transport.closed
 
+
 def test_tracking_space_transform_applies_origin_yaw_and_scale() -> None:
     transform = TrackingSpaceTransform(
         origin=Vec3(1.0, 0.0, 0.0),
