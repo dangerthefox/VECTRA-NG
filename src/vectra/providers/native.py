@@ -15,6 +15,7 @@ from vectra.providers.base import (
     TrackingProvider,
 )
 from vectra.tracking.pose_detection import DetectedPerson
+from vectra.tracking.postprocessing import PoseProcessor
 
 
 class NativeTrackingError(RuntimeError):
@@ -51,6 +52,7 @@ class NativeTrackingEngine:
         target_fps: float = 30.0,
         person_selector: PersonSelector | None = None,
         camera_ids: tuple[str, ...] | None = None,
+        pose_processor: PoseProcessor | None = None,
     ) -> None:
         if target_fps <= 0:
             raise ValueError("target_fps must be positive.")
@@ -64,6 +66,7 @@ class NativeTrackingEngine:
         ):
             raise ValueError("camera_ids must contain at least two unique camera IDs.")
         self._camera_ids = camera_ids
+        self._pose_processor = pose_processor
         self._person_selector = person_selector
         self._stop_event = Event()
         self._state_lock = RLock()
@@ -110,6 +113,11 @@ class NativeTrackingEngine:
         except Exception as exc:
             self._cameras.stop_all()
             raise NativeTrackingError(f"Could not start camera '{camera_id}': {exc}") from exc
+
+        if self._pose_processor is not None:
+            reset_processor = getattr(self._pose_processor, "reset", None)
+            if callable(reset_processor):
+                reset_processor()
 
         self._stop_event.clear()
         thread = Thread(target=self._run_loop, name="vectra-native-tracking", daemon=True)
@@ -170,6 +178,8 @@ class NativeTrackingEngine:
                 return None
 
             pose = self._fusion.fuse(synchronized, selected)
+            if self._pose_processor is not None:
+                pose = self._pose_processor.process(pose)
             if not pose.is_publishable:
                 self._set_error("Fusion returned a pose that failed live-output validation.")
                 return None
