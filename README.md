@@ -79,7 +79,7 @@ The native foundation includes:
 
 The current subject selector refuses to guess when multiple people appear in
 one camera. Temporal filtering, cross-camera identity association, skeleton
-constraints, IK, and the full calibration wizard are still in progress.
+anatomical constraints, IK, and the full calibration wizard are still in progress. The native postprocessor now smooths joint positions over time and derives basic hip, chest, upper-arm, knee, and ankle tracker orientations.
 
 ## Outputs and safety
 VRChat OSC tracker position messages are implemented behind
@@ -87,9 +87,7 @@ VRChat OSC tracker position messages are implemented behind
 alignment, room-origin/yaw/scale transforms, and selecting a subset of
 trackers. The gate requires valid calibration, synchronized 3D observations,
 positive quality, a timestamp no more than 250 ms old, and no more than 50 ms
-into the future. Tracker rotations are sent only when a keypoint contains a
-solved orientation; the current triangulation pipeline does not yet estimate
-all tracker orientations. See [docs/VRCHAT_OSC.md](docs/VRCHAT_OSC.md).
+into the future. Tracker rotations are sent when the postprocessor can derive a segment orientation. The current solver does not yet provide full anatomical constraints or headset-marker orientation. See [docs/VRCHAT_OSC.md](docs/VRCHAT_OSC.md).
 
 The room coordinate system must be aligned to the VRChat tracking space before
 enabling live output. SteamVR driver output and full output configuration are
