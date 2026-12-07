@@ -1,0 +1,39 @@
+import pytest
+
+from vectra.core.models import (
+    CalibrationStatus, Keypoint3D, Pose3D, Vec3,
+)
+from vectra.core.output_gate import LiveOutputGate, OutputLockedError
+
+
+class FakeOutput:
+    def __init__(self):
+        self.received = []
+
+    def publish(self, pose):
+        self.received.append(pose)
+
+
+def test_uncalibrated_pose_is_blocked():
+    pose = Pose3D(
+        timestamp_ns=1,
+        keypoints=(),
+        calibration_status=CalibrationStatus.ROOM_UNCALIBRATED,
+        synchronized=False,
+        quality=0.0,
+    )
+    with pytest.raises(OutputLockedError):
+        LiveOutputGate().publish(pose, FakeOutput())
+
+
+def test_valid_pose_reaches_adapter():
+    pose = Pose3D(
+        timestamp_ns=10,
+        keypoints=(Keypoint3D("hip", Vec3(0, 0, 0), 0.95, ("cam-a", "cam-b")),),
+        calibration_status=CalibrationStatus.VALID,
+        synchronized=True,
+        quality=0.95,
+    )
+    output = FakeOutput()
+    LiveOutputGate().publish(pose, output)
+    assert output.received == [pose]
