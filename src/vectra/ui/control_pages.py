@@ -864,6 +864,18 @@ class SettingsPage(QWidget):
         self.headset_marker_size_input.setValue(
             services.headset_marker_config.marker_size_m * 1000
         )
+        self.headset_offset_inputs: list[QDoubleSpinBox] = []
+        offset_row = QHBoxLayout()
+        for value in services.headset_marker_config.marker_to_head_offset_m:
+            offset = QDoubleSpinBox()
+            offset.setRange(-500.0, 500.0)
+            offset.setDecimals(1)
+            offset.setSingleStep(1.0)
+            offset.setSuffix(" mm")
+            offset.setValue(value * 1000)
+            self.headset_offset_inputs.append(offset)
+            offset_row.addWidget(offset)
+        form.addRow("Marker → head center offset (X/Y/Z)", offset_row)
         form.addRow("Headset marker dictionary", self.headset_dictionary_input)
         form.addRow("Headset marker ID", self.headset_marker_id_input)
         form.addRow("Headset marker size", self.headset_marker_size_input)
@@ -916,6 +928,9 @@ class SettingsPage(QWidget):
             dictionary_name=self.headset_dictionary_input.currentText(),
             marker_id=self.headset_marker_id_input.value(),
             marker_size_m=self.headset_marker_size_input.value() / 1000.0,
+            marker_to_head_offset_m=tuple(
+                field.value() / 1000.0 for field in self.headset_offset_inputs
+            ),
         )
         self._services.save_headset_marker_config(marker_config)
         self.settings_status.setText(
