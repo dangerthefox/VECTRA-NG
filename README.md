@@ -4,11 +4,11 @@
 
 VECTRA-NG separates camera acquisition, synchronization, calibration, pose estimation, multi-camera fusion, skeletal solving, recording, and output adapters into independently testable subsystems.
 
-> Current milestone: desktop studio shell, local camera discovery/preview, provider foundation, and live-output safety gate. Calibrated reconstruction and live VR tracking are not yet implemented.
+> Current milestone: desktop studio shell, USB and Android camera acquisition, calibration solvers and profile storage, native 2D-to-3D pose pipeline, provider foundation, and gated VRChat OSC position output. The calibration wizard, temporal skeleton solver, SteamVR driver, and complete runtime controls are still in progress.
 
 ## Design goals
 - Windows and Linux first, with macOS compatibility in mind
-- USB, IP, and Android camera sources behind one camera interface
+- USB and Android TCP/JPEG camera sources behind one camera interface
 - Pluggable tracking providers: VECTRA Native and external engines such as Driver4VR
 - Explicit calibration, synchronization, and tracking health
 - No live tracking output until a fresh, valid fused 3D pose exists
@@ -19,46 +19,85 @@ VECTRA-NG separates camera acquisition, synchronization, calibration, pose estim
 ```text
 src/vectra/
   app/          Application lifecycle and composition
-  cameras/      Camera sources, discovery, synchronization
-  calibration/ Intrinsics, extrinsics, room coordinate system
-  tracking/     2D pose, triangulation, fusion
-  providers/    Provider contracts, registry, manager, Driver4VR adapter
+  cameras/      USB and Android sources, discovery, synchronization
+  calibration/ Intrinsics, marker extrinsics, profile persistence
+  tracking/     YOLO 2D pose, triangulation, multi-camera fusion
+  providers/    Provider contracts, native engine, Driver4VR adapter
   skeleton/     Skeleton model, constraints, IK
-  outputs/      VRChat OSC and future adapters
+  outputs/      Gated VRChat OSC and future adapters
   recording/    Takes, playback, export
-  core/         Events, models, state, interfaces
+  core/         Events, models, state, interfaces, output safety gate
   ui/           PySide6 desktop studio
+android-client/ CameraX phone app that streams JPEG frames to the desktop
 ```
 
 ## Install and launch (Windows PowerShell)
 ```powershell
 python -m pip install -e ".[ui,dev]"
-python -m pip install -e ".[vision]"  # enables local camera preview
+python -m pip install -e ".[vision]"  # OpenCV, ArUco, and YOLO support
 vectra-ng
 # equivalent:
 python -m vectra.app
 ```
 
-The `vectra` command is also installed as an alias by the editable package install. If Windows resolves an older unrelated `vectra.exe`, use `vectra-ng` or reinstall the project with `python -m pip install -e .`.
+The editable install also creates a `vectra` alias. If Windows resolves an
+unrelated executable named `vectra.exe`, use the unique `vectra-ng` command.
 
-## Desktop UI
-The desktop shell includes Dashboard, Cameras, Calibration, Tracking, Trackers, Providers, Output, and Settings pages. The Cameras page uses the shared camera manager for local discovery and preview. The native camera layer now has source contracts, OpenCV capture, an Android TCP/JPEG hub, camera lifecycle/health reporting, timestamp-skew validation, ArUco detection for both 4x4 headset and 6x6 room-marker dictionaries, chessboard intrinsics, marker-based room extrinsics, optional YOLO 2D pose detection, calibrated 3D triangulation/fusion, and a native tracking provider. VRChat OSC position output is implemented behind the freshness gate. ESP32 streaming, temporal skeleton solving, avatar IK, and full live-output configuration remain staged engine work; the UI labels these as pending rather than simulating live data.
+## Desktop studio
+The PySide6 desktop shell contains Dashboard, Cameras, Calibration, Tracking,
+Trackers, Providers, Output, and Settings pages. The Cameras page uses one
+shared camera manager for local webcams and connected Android phones. The
+Android TCP hub listens on port 8765 by default; phones and the PC must be on
+the same LAN, and Windows Firewall must allow the app on a private network.
+
+Install `.[vision]` for OpenCV JPEG decoding, camera capture, ArUco detection,
+and the optional Ultralytics pose model adapter. YOLO weights must be supplied
+as a local file; VECTRA does not silently download a model at runtime.
+
+## Android camera client
+A CameraX phone client is included in `android-client/`. It previews the phone
+camera and streams JPEG frames over the documented protocol.
+
+- Build with Java 17, Android SDK 35, and Gradle 8.9:
+  `gradle -p android-client :app:assembleDebug`
+- APK output:
+  `android-client/app/build/outputs/apk/debug/app-debug.apk`
+- GitHub Actions builds and uploads a `vectra-camera-debug-apk` artifact.
+- Protocol and connection instructions: [docs/ANDROID_CAMERA_PROTOCOL.md](docs/ANDROID_CAMERA_PROTOCOL.md)
+
+## Native tracking and calibration
+The native foundation includes:
+- OpenCV local camera discovery and capture
+- Android TCP/JPEG ingestion with bounded latest-frame queues and disconnect handling
+- Timestamp-skew validation across camera observations
+- ArUco detection for a 4x4 headset dictionary and 6x6 room-marker dictionary
+- Chessboard intrinsic calibration and marker-based camera-to-room extrinsics
+- Versioned JSON calibration profile storage
+- Optional YOLO 2D human pose detection
+- Calibrated multi-view triangulation with reprojection-error checks
+- Confidence-aware pose fusion and a native tracking provider worker
+
+The current subject selector refuses to guess when multiple people appear in
+one camera. Temporal filtering, cross-camera identity association, skeleton
+constraints, IK, and the full calibration wizard are still in progress.
+
+## Outputs and safety
+VRChat OSC tracker position messages are implemented behind
+`LiveOutputGate`. The gate requires valid calibration, synchronized 3D
+observations, positive quality, a timestamp no more than 250 ms old, and no
+more than 50 ms into the future. Tracker rotations are sent only when a
+keypoint contains a solved orientation; the current triangulation pipeline
+does not yet estimate all tracker orientations.
+
+The room coordinate system must be aligned to the VRChat tracking space before
+enabling live output. SteamVR driver output and full output configuration are
+not yet implemented.
 
 ## Driver4VR integration status
-The Driver4VR adapter detects the installation, reports process status, and supports opt-in launch management. VECTRA does not yet ingest Driver4VR poses; a supported pose-data transport must be verified before claiming live hybrid fusion. See [docs/DRIVER4VR_INTEGRATION.md](docs/DRIVER4VR_INTEGRATION.md).
-
-## Core validity invariant
-A detector returning keypoints does not make a pose safe to publish. Live output requires valid room calibration, synchronized observations, a non-empty 3D pose, and positive quality. The output gate enforces this at the adapter boundary.
+The Driver4VR adapter detects the installation, reports process status, and
+supports opt-in launch management. VECTRA does not yet ingest Driver4VR poses;
+a supported pose-data transport must be verified before claiming live hybrid
+fusion. See [docs/DRIVER4VR_INTEGRATION.md](docs/DRIVER4VR_INTEGRATION.md).
 
 ## Roadmap
-- [x] Clean package layout and typed core contracts
-- [x] Calibration-aware live-output safety gate
-- [x] Unit-test and CI foundation
-- [x] Hybrid provider contracts and Driver4VR lifecycle adapter
-- [x] Initial desktop studio shell and local camera preview
-- [ ] Android/IP camera ingestion and multi-camera synchronization
-- [ ] Intrinsic/extrinsic room calibration solver
-- [ ] Native 2D body/marker detection and 3D pose fusion
-- [ ] Skeleton solving, tracker mapping, and recording
-- [ ] VRChat OSC and SteamVR output
-- [ ] Verify and implement a supported Driver4VR pose-data bridge
+See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed completed and pending milestones.
