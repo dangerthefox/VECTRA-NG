@@ -25,6 +25,11 @@ class CameraManager:
         self._cameras: dict[str, _CameraRuntime] = {}
         self._lock = RLock()
 
+    @property
+    def camera_ids(self) -> tuple[str, ...]:
+        with self._lock:
+            return tuple(self._cameras)
+
     def register(self, source: CameraSource) -> None:
         camera_id = source.device.device_id.strip()
         if not camera_id:
