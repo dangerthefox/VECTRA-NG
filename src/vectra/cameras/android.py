@@ -320,7 +320,7 @@ class AndroidCameraHub:
                 rotation_degrees = int(header.get("rotation_degrees", 0))
                 payload = self._receive_exact(client, payload_size)
                 source.push_jpeg(sequence, payload, rotation_degrees)
-        except (ConnectionError, OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+        except (ConnectionError, OSError, ValueError, KeyError, TypeError):
             pass
         finally:
             if source is not None:
