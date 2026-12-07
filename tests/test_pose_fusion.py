@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -9,10 +8,9 @@ import pytest
 from vectra.calibration.models import CameraExtrinsics, CameraIntrinsics
 from vectra.cameras.base import CameraFrame
 from vectra.cameras.synchronization import SynchronizedFrameSet
-from vectra.core.models import Vec2
+from vectra.core.models import Keypoint2D, Vec2
 from vectra.tracking.fusion import PoseFusionEngine, PoseFusionError
 from vectra.tracking.pose_detection import DetectedPerson
-from vectra.core.models import Keypoint2D
 
 
 class FakeCV2:
