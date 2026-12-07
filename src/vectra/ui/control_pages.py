@@ -113,7 +113,8 @@ class CalibrationPage(QWidget):
             return
         cameras = ", ".join(profile.calibrated_camera_ids)
         self.profile_status.setText(
-            f"Loaded {profile.profile_id} · {len(profile.calibrated_camera_ids)} calibrated cameras: {cameras}"
+            f"Loaded {profile.profile_id} · "
+            f"{len(profile.calibrated_camera_ids)} calibrated cameras: {cameras}"
         )
 
 
