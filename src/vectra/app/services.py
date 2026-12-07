@@ -57,6 +57,11 @@ class AppServices:
                 ),
                 marker_id=int(self._settings.get("headset_marker_id", 0)),
                 marker_size_m=float(self._settings.get("headset_marker_size_m", 0.1)),
+                marker_to_head_offset_m=(
+                    float(self._settings.get("headset_offset_x_m", 0.0)),
+                    float(self._settings.get("headset_offset_y_m", 0.0)),
+                    float(self._settings.get("headset_offset_z_m", 0.0)),
+                ),
             )
         except (TypeError, ValueError):
             self.headset_marker_config = HeadsetMarkerConfig()
@@ -279,6 +284,9 @@ class AppServices:
         self._settings["headset_marker_dictionary"] = config.dictionary_name
         self._settings["headset_marker_id"] = config.marker_id
         self._settings["headset_marker_size_m"] = config.marker_size_m
+        self._settings["headset_offset_x_m"] = config.marker_to_head_offset_m[0]
+        self._settings["headset_offset_y_m"] = config.marker_to_head_offset_m[1]
+        self._settings["headset_offset_z_m"] = config.marker_to_head_offset_m[2]
         self._save_settings()
 
     def save_pose_model_path(self, model_path: str | Path) -> None:
