@@ -18,6 +18,11 @@ from vectra.providers import (
     TrackingManager,
 )
 from vectra.tracking import PoseFusionEngine, YoloPoseDetector
+from vectra.tracking.postprocessing import (
+    CompositePoseProcessor,
+    PoseSmoother,
+    SkeletonSolver,
+)
 
 
 class AppServiceError(RuntimeError):
@@ -138,6 +143,7 @@ class AppServices:
             fusion,
             target_fps=target_fps,
             camera_ids=camera_ids,
+            pose_processor=CompositePoseProcessor((PoseSmoother(), SkeletonSolver())),
         )
         provider = NativeTrackingProvider(engine)
         self.provider_registry.register(provider)
