@@ -153,3 +153,32 @@ def test_vrchat_output_sends_optional_head_alignment_position() -> None:
     assert read_osc_string(transport.messages[0][0])[0] == (
         "/tracking/trackers/head/position"
     )
+
+def test_vrchat_output_can_select_conservative_tracker_subset() -> None:
+    transport = FakeTransport()
+    output = VRChatOSCOutput(
+        enabled_tracker_ids=(1, 3, 4),
+        transport_factory=lambda: transport,
+    )
+    pose = valid_pose(
+        (
+            Keypoint3D("hip", Vec3(0.0, 1.0, 0.0), 0.9),
+            Keypoint3D("left_ankle", Vec3(-0.1, 0.0, 0.0), 0.9),
+            Keypoint3D("right_ankle", Vec3(0.1, 0.0, 0.0), 0.9),
+            Keypoint3D("left_knee", Vec3(-0.1, 0.5, 0.0), 0.9),
+        )
+    )
+
+    output.publish(pose)
+
+    addresses = [read_osc_string(message)[0] for message, _ in transport.messages]
+    assert addresses == [
+        "/tracking/trackers/1/position",
+        "/tracking/trackers/3/position",
+        "/tracking/trackers/4/position",
+    ]
+
+
+def test_vrchat_output_rejects_unknown_tracker_id() -> None:
+    with pytest.raises(ValueError, match="selected from 1 through 8"):
+        VRChatOSCOutput(enabled_tracker_ids=(9,))
