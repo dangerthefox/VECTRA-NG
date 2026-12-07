@@ -4,9 +4,8 @@ import json
 import socket
 import struct
 import time
-from collections import deque
-from queue import Empty, Queue
-from threading import Event, Lock, Thread
+from queue import Empty, Full, Queue
+from threading import Event, Lock, Thread, current_thread
 from typing import Any
 
 from vectra.cameras.base import (
@@ -30,6 +29,8 @@ class NetworkCameraSource:
         cv2_module: Any | None = None,
         numpy_module: Any | None = None,
     ) -> None:
+        if queue_size < 1:
+            raise ValueError("queue_size must be positive.")
         self._device = CameraDevice(device_id, name, "android")
         self._frames: Queue[tuple[int, int, bytes]] = Queue(maxsize=queue_size)
         self._cv2 = cv2_module
@@ -65,7 +66,7 @@ class NetworkCameraSource:
         item = (sequence, time.monotonic_ns(), payload)
         try:
             self._frames.put_nowait(item)
-        except Exception:
+        except Full:
             try:
                 self._frames.get_nowait()
             except Empty:
@@ -209,10 +210,10 @@ class AndroidCameraHub:
                 pass
             client.close()
         accept_thread = self._accept_thread
-        if accept_thread is not None and accept_thread is not Thread.current_thread:
+        if accept_thread is not None and accept_thread is not current_thread():
             accept_thread.join(timeout=2.0)
         for thread in threads:
-            if thread is not Thread.current_thread:
+            if thread is not current_thread():
                 thread.join(timeout=2.0)
         self._accept_thread = None
 
@@ -307,7 +308,7 @@ class AndroidCameraHub:
                     pass
             client.close()
             with self._lock:
-                self._threads.discard(Thread.current_thread())
+                self._threads.discard(current_thread())
 
     def _receive_line(self, client: socket.socket, limit: int = 4096) -> bytes:
         data = bytearray()
