@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 596 242">
+<rect width="596" height="242" rx="18" fill="#244f78"/>
+<g fill="none" stroke="#f7fbff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+<path d="M72 84 Q72 64 94 64 H194 Q216 64 216 86 V121 Q216 145 192 145 H95 Q72 145 72 122 Z"/>
+<circle cx="96" cy="103" r="14"/><circle cx="192" cy="103" r="14"/>
+<path d="M144 145 L144 168 L116 184 M144 168 L174 184"/>
+</g>
+<text x="246" y="145" fill="#fff" font-family="Georgia,serif" font-size="88" font-weight="900" letter-spacing="-2">Vectra</text>
+</svg>
