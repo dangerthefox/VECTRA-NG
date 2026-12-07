@@ -21,8 +21,10 @@ class HeadsetMarkerConfig:
             raise ValueError("Headset marker ID cannot be negative.")
         if not math.isfinite(self.marker_size_m) or self.marker_size_m <= 0:
             raise ValueError("Headset marker size must be positive and finite.")
-        if len(self.marker_to_head_offset_m) != 3:
-            raise ValueError("Headset marker offset must contain XYZ values.")
+        if len(self.marker_to_head_offset_m) != 3 or not all(
+            math.isfinite(value) for value in self.marker_to_head_offset_m
+        ):
+            raise ValueError("Headset marker offset must contain three finite XYZ values.")
 
 
 @dataclass(frozen=True, slots=True)
