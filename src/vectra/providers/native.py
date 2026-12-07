@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from threading import Event, RLock, Thread
+from threading import Event, RLock, Thread, current_thread
 from time import monotonic
 from typing import Protocol
 
 from vectra.cameras.manager import CameraManager
-from vectra.cameras.synchronization import FrameSynchronizer
+from vectra.cameras.synchronization import FrameSynchronizer, SynchronizedFrameSet
 from vectra.core.models import Pose3D
 from vectra.providers.base import (
     ProviderCapabilities,
@@ -14,8 +14,7 @@ from vectra.providers.base import (
     ProviderStatus,
     TrackingProvider,
 )
-from vectra.tracking.fusion import PoseFusionEngine, PoseFusionError
-from vectra.tracking.pose_detection import DetectedPerson, YoloPoseDetector
+from vectra.tracking.pose_detection import DetectedPerson
 
 
 class NativeTrackingError(RuntimeError):
@@ -29,7 +28,7 @@ class PoseDetector(Protocol):
 class PoseFuser(Protocol):
     def fuse(
         self,
-        synchronized_frames: object,
+        synchronized_frames: SynchronizedFrameSet,
         selected_people: Mapping[str, DetectedPerson],
     ) -> Pose3D: ...
 
@@ -90,11 +89,9 @@ class NativeTrackingEngine:
         if len(camera_ids) < 2:
             raise NativeTrackingError("Native tracking requires at least two registered cameras.")
 
-        started: list[str] = []
         try:
             for camera_id in camera_ids:
                 self._cameras.start(camera_id)
-                started.append(camera_id)
         except Exception as exc:
             self._cameras.stop_all()
             raise NativeTrackingError(f"Could not start camera '{camera_id}': {exc}") from exc
@@ -118,7 +115,7 @@ class NativeTrackingEngine:
         self._stop_event.set()
         with self._state_lock:
             thread = self._thread
-        if thread is not None and thread is not Thread.current_thread:
+        if thread is not None and thread is not current_thread():
             thread.join(timeout=max(1.0, self._period * 3))
         self._cameras.stop_all()
         with self._state_lock:
