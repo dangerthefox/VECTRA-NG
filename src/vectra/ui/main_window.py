@@ -221,7 +221,7 @@ class CameraPage(QWidget):
             self._cv2 = cv2
         try:
             self._manager.start(camera_id)
-        except CameraUnavailableError as exc:
+        except (CameraUnavailableError, KeyError) as exc:
             self.camera_status.setText(str(exc))
             return
         self._active_camera_ids.append(camera_id)
@@ -257,7 +257,7 @@ class CameraPage(QWidget):
         for camera_id in tuple(self._active_camera_ids):
             try:
                 frame = self._manager.read(camera_id)
-            except CameraError as exc:
+            except (CameraError, KeyError) as exc:
                 self._active_camera_ids.remove(camera_id)
                 label = self._preview_labels.get(camera_id)
                 if label is not None:
@@ -290,7 +290,10 @@ class CameraPage(QWidget):
     def stop_preview(self) -> None:
         self._timer.stop()
         for camera_id in tuple(self._active_camera_ids):
-            self._manager.stop(camera_id)
+            try:
+                self._manager.stop(camera_id)
+            except KeyError:
+                pass
         self._active_camera_ids.clear()
         for tile in self._preview_tiles.values():
             tile.deleteLater()
