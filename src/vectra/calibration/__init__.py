@@ -8,8 +8,8 @@ from vectra.calibration.aruco import (
 )
 from vectra.calibration.extrinsics import estimate_camera_extrinsics
 from vectra.calibration.models import (
-    CalibrationProfile,
     CalibrationError,
+    CalibrationProfile,
     CameraExtrinsics,
     CameraIntrinsics,
     RoomMarkerDefinition,
