@@ -158,11 +158,19 @@ class HeadsetPoseEstimator:
     def _rotation_to_euler(rotation: Any) -> Vec3:
         r00, r01, r02 = (float(value) for value in rotation[0])
         r10, r11, r12 = (float(value) for value in rotation[1])
-        r20, r21, r22 = (float(value) for value in rotation[2])
-        del r01, r02, r11, r12
-        pitch = math.asin(max(-1.0, min(1.0, -r20)))
-        yaw = math.atan2(r10, r00)
-        roll = math.atan2(r21, r22)
+        _r20, _r21, r22 = (float(value) for value in rotation[2])
+        pitch = math.asin(max(-1.0, min(1.0, -r12)))
+        cosine_pitch = math.cos(pitch)
+        if abs(cosine_pitch) > 1e-6:
+            yaw = math.atan2(r02, r22)
+            roll = math.atan2(r10, r11)
+        else:
+            roll = 0.0
+            yaw = (
+                math.atan2(r01, r00)
+                if pitch > 0
+                else math.atan2(-r01, r00)
+            )
         return Vec3(
             math.degrees(pitch),
             math.degrees(yaw),
