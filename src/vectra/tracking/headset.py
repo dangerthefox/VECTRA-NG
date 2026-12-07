@@ -17,8 +17,10 @@ class HeadsetMarkerConfig:
     marker_to_head_offset_m: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
     def __post_init__(self) -> None:
-        if self.marker_size_m <= 0:
-            raise ValueError("Headset marker size must be positive.")
+        if self.marker_id < 0:
+            raise ValueError("Headset marker ID cannot be negative.")
+        if not math.isfinite(self.marker_size_m) or self.marker_size_m <= 0:
+            raise ValueError("Headset marker size must be positive and finite.")
         if len(self.marker_to_head_offset_m) != 3:
             raise ValueError("Headset marker offset must contain XYZ values.")
 
@@ -174,14 +176,14 @@ def fuse_headset_poses(poses: tuple[HeadsetPose, ...]) -> HeadsetPose | None:
         return None
     weights = tuple(1.0 / max(pose.reprojection_error_px, 0.1) for pose in poses)
     total_weight = sum(weights)
-    x = sum(pose.position.x * weight for pose, weight in zip(poses, weights)) / total_weight
+    x = sum(pose.position.x * weight for pose, weight in zip(poses, weights, strict=True)) / total_weight
     y = sum(pose.position.y * weight for pose, weight in zip(poses, weights)) / total_weight
     z = sum(pose.position.z * weight for pose, weight in zip(poses, weights)) / total_weight
 
     def average_angle(values: tuple[float, ...]) -> float:
         sine = sum(
             math.sin(math.radians(value)) * weight
-            for value, weight in zip(values, weights)
+            for value, weight in zip(values, weights, strict=True)
         )
         cosine = sum(
             math.cos(math.radians(value)) * weight
