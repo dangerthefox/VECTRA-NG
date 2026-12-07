@@ -61,8 +61,8 @@ class VRChatOSCOutput:
         (4, "right_ankle"),
         (5, "left_knee"),
         (6, "right_knee"),
-        (7, "left_elbow"),
-        (8, "right_elbow"),
+        (7, "left_upper_arm"),
+        (8, "right_upper_arm"),
     )
 
     def __init__(
@@ -147,6 +147,12 @@ class VRChatOSCOutput:
         chest = self._midpoint(points, "left_shoulder", "right_shoulder")
         if chest is not None and "chest" not in points:
             result.append((2, chest, None))
+        left_upper_arm = self._midpoint(points, "left_shoulder", "left_elbow")
+        if left_upper_arm is not None and "left_upper_arm" not in points:
+            result.append((7, left_upper_arm, None))
+        right_upper_arm = self._midpoint(points, "right_shoulder", "right_elbow")
+        if right_upper_arm is not None and "right_upper_arm" not in points:
+            result.append((8, right_upper_arm, None))
         return tuple(sorted(result, key=lambda item: item[0]))
 
     @staticmethod
