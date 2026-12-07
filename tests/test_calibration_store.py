@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -65,8 +66,8 @@ def test_calibration_profile_is_valid_with_two_calibrated_cameras() -> None:
     assert item.calibrated_camera_ids == ("cam-a", "cam-b")
 
 
-def test_calibration_store_round_trips_profiles(tmp_path: object) -> None:
-    store = CalibrationStore(tmp_path)  # type: ignore[arg-type]
+def test_calibration_store_round_trips_profiles(tmp_path: Path) -> None:
+    store = CalibrationStore(tmp_path)
     original = profile()
 
     saved_path = store.save(original)
