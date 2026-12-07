@@ -1,0 +1,221 @@
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from threading import Event, RLock, Thread
+from time import monotonic
+from typing import Protocol
+
+from vectra.cameras.manager import CameraManager
+from vectra.cameras.synchronization import FrameSynchronizer
+from vectra.core.models import Pose3D
+from vectra.providers.base import (
+    ProviderCapabilities,
+    ProviderState,
+    ProviderStatus,
+    TrackingProvider,
+)
+from vectra.tracking.fusion import PoseFusionEngine, PoseFusionError
+from vectra.tracking.pose_detection import DetectedPerson, YoloPoseDetector
+
+
+class NativeTrackingError(RuntimeError):
+    """Raised when the native camera tracking engine cannot start."""
+
+
+class PoseDetector(Protocol):
+    def detect(self, image: object) -> tuple[DetectedPerson, ...]: ...
+
+
+class PoseFuser(Protocol):
+    def fuse(
+        self,
+        synchronized_frames: object,
+        selected_people: Mapping[str, DetectedPerson],
+    ) -> Pose3D: ...
+
+
+PersonSelector = Callable[
+    [str, tuple[DetectedPerson, ...]], DetectedPerson | None
+]
+
+
+class NativeTrackingEngine:
+    """Runs synchronized camera capture, 2D pose detection, and 3D fusion."""
+
+    def __init__(
+        self,
+        camera_manager: CameraManager,
+        synchronizer: FrameSynchronizer,
+        detector: PoseDetector,
+        fusion: PoseFuser,
+        *,
+        target_fps: float = 30.0,
+        person_selector: PersonSelector | None = None,
+    ) -> None:
+        if target_fps <= 0:
+            raise ValueError("target_fps must be positive.")
+        self._cameras = camera_manager
+        self._synchronizer = synchronizer
+        self._detector = detector
+        self._fusion = fusion
+        self._period = 1.0 / target_fps
+        self._person_selector = person_selector
+        self._stop_event = Event()
+        self._state_lock = RLock()
+        self._thread: Thread | None = None
+        self._running = False
+        self._latest_pose: Pose3D | None = None
+        self._last_error = ""
+
+    @property
+    def is_running(self) -> bool:
+        with self._state_lock:
+            return self._running
+
+    @property
+    def latest_pose(self) -> Pose3D | None:
+        with self._state_lock:
+            return self._latest_pose
+
+    @property
+    def last_error(self) -> str:
+        with self._state_lock:
+            return self._last_error
+
+    def start(self) -> None:
+        with self._state_lock:
+            if self._running:
+                return
+        camera_ids = self._cameras.camera_ids
+        if len(camera_ids) < 2:
+            raise NativeTrackingError("Native tracking requires at least two registered cameras.")
+
+        started: list[str] = []
+        try:
+            for camera_id in camera_ids:
+                self._cameras.start(camera_id)
+                started.append(camera_id)
+        except Exception as exc:
+            self._cameras.stop_all()
+            raise NativeTrackingError(f"Could not start camera '{camera_id}': {exc}") from exc
+
+        self._stop_event.clear()
+        thread = Thread(target=self._run_loop, name="vectra-native-tracking", daemon=True)
+        with self._state_lock:
+            self._thread = thread
+            self._running = True
+            self._last_error = ""
+        try:
+            thread.start()
+        except RuntimeError as exc:
+            self._cameras.stop_all()
+            with self._state_lock:
+                self._thread = None
+                self._running = False
+            raise NativeTrackingError("Could not start the native tracking worker.") from exc
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        with self._state_lock:
+            thread = self._thread
+        if thread is not None and thread is not Thread.current_thread:
+            thread.join(timeout=max(1.0, self._period * 3))
+        self._cameras.stop_all()
+        with self._state_lock:
+            self._running = False
+            self._thread = None
+            self._latest_pose = None
+
+    def process_once(self) -> Pose3D | None:
+        with self._state_lock:
+            self._latest_pose = None
+            self._last_error = ""
+        try:
+            frames = self._cameras.read_all()
+            synchronized = self._synchronizer.synchronize(frames)
+            if not synchronized.synchronized:
+                self._set_error(synchronized.reason)
+                return None
+
+            selected: dict[str, DetectedPerson] = {}
+            for frame in synchronized.frames:
+                detections = self._detector.detect(frame.image)
+                if len(detections) == 1:
+                    selected[frame.camera_id] = detections[0]
+                elif len(detections) > 1 and self._person_selector is not None:
+                    person = self._person_selector(frame.camera_id, detections)
+                    if person is not None:
+                        selected[frame.camera_id] = person
+
+            if len(selected) < 2:
+                self._set_error(
+                    "Could not identify one consistent subject in at least two cameras."
+                )
+                return None
+
+            pose = self._fusion.fuse(synchronized, selected)
+            if not pose.is_publishable:
+                self._set_error("Fusion returned a pose that failed live-output validation.")
+                return None
+            with self._state_lock:
+                self._latest_pose = pose
+            return pose
+        except Exception as exc:
+            self._set_error(str(exc))
+            return None
+
+    def _run_loop(self) -> None:
+        while not self._stop_event.is_set():
+            started_at = monotonic()
+            self.process_once()
+            remaining = self._period - (monotonic() - started_at)
+            self._stop_event.wait(max(0.0, remaining))
+
+    def _set_error(self, detail: str) -> None:
+        with self._state_lock:
+            self._last_error = detail
+
+
+class NativeTrackingProvider(TrackingProvider):
+    """Provider adapter exposing the native engine through the shared contract."""
+
+    def __init__(self, engine: NativeTrackingEngine) -> None:
+        self._engine = engine
+
+    @property
+    def provider_id(self) -> str:
+        return "native"
+
+    @property
+    def capabilities(self) -> ProviderCapabilities:
+        return ProviderCapabilities(
+            camera_tracking=True,
+            body_tracking=True,
+            marker_tracking=True,
+            multi_camera=True,
+            pose_ingestion=True,
+            tracker_output=(),
+        )
+
+    def start(self) -> None:
+        self._engine.start()
+
+    def stop(self) -> None:
+        self._engine.stop()
+
+    def status(self) -> ProviderStatus:
+        running = self._engine.is_running
+        return ProviderStatus(
+            state=ProviderState.RUNNING if running else ProviderState.STOPPED,
+            installed=True,
+            running=running,
+            pose_feed_connected=self._engine.latest_pose is not None,
+            detail=self._engine.last_error or (
+                "Native camera tracking is running."
+                if running
+                else "Native camera tracking is stopped."
+            ),
+        )
+
+    def latest_pose(self) -> Pose3D | None:
+        return self._engine.latest_pose
