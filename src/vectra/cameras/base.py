@@ -19,6 +19,7 @@ class CameraFrame:
     sequence: int
     timestamp_ns: int
     image: Any
+    rotation_degrees: int = 0
 
 
 class CameraError(RuntimeError):
