@@ -40,9 +40,10 @@ origin before enabling live output. You can choose a conservative subset of
 tracker IDs; sending fewer high-quality points may produce better IK than
 sending every uncertain joint.
 
-Head position and rotation are optional alignment references. Head rotation
-is sent only when the pose contains a solved Euler orientation; the current
-camera pipeline does not yet derive headset-marker orientation. The native
+Head position and rotation are optional alignment references. The native
+pipeline can estimate head position and Euler orientation from the configured
+headset ArUco marker after room calibration. Configure its dictionary, ID, and
+physical size in Settings; the default is DICT_4X4_50, marker ID 0, and 100 mm. The native
 postprocessor derives basic segment orientations for hip, chest, upper-arm,
 knee, and ankle trackers. These are useful initial estimates, not a complete
 six-degree-of-freedom anatomical solver.
