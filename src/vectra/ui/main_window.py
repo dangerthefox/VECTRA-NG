@@ -19,7 +19,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from vectra.cameras import CameraManager, OpenCVCameraSource, discover_local_cameras
+from vectra.cameras import (
+    AndroidCameraHub,
+    CameraManager,
+    OpenCVCameraSource,
+    discover_local_cameras,
+)
 from vectra.cameras.base import CameraError, CameraUnavailableError
 
 APP_STYLE = """
@@ -77,24 +82,34 @@ def heading(title: str, subtitle: str) -> QVBoxLayout:
 
 
 class CameraPage(QWidget):
-    """Local camera discovery and preview through the shared camera manager."""
+    """Local and Android camera discovery with a shared live preview manager."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        camera_manager: CameraManager,
+        android_hub: AndroidCameraHub,
+    ) -> None:
         super().__init__()
-        self._manager = CameraManager()
+        self._manager = camera_manager
+        self._android_hub = android_hub
         self._active_camera_id: str | None = None
         self._cv2: Any = None
         self._timer = QTimer(self)
         self._timer.setInterval(33)
         self._timer.timeout.connect(self._read_frame)
+        self._device_timer = QTimer(self)
+        self._device_timer.setInterval(1000)
+        self._device_timer.timeout.connect(self.refresh_camera_list)
         self._build_ui()
+        self.refresh_camera_list()
+        self._device_timer.start()
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(26, 22, 26, 22)
         root.setSpacing(16)
         root.addLayout(
-            heading("Cameras", "Discover local cameras and inspect their live feeds.")
+            heading("Cameras", "Discover local cameras and connect Android phones over Wi-Fi.")
         )
         controls = QHBoxLayout()
         self.camera_select = QComboBox()
@@ -124,34 +139,47 @@ class CameraPage(QWidget):
         )
         preview_layout.addWidget(self.preview)
         root.addWidget(preview_panel, 1)
-        self.camera_status = QLabel("Camera service idle")
+        self.camera_status = QLabel(
+            f"Android camera server listening on TCP port {self._android_hub.bound_port}"
+        )
         self.camera_status.setObjectName("muted")
         root.addWidget(self.camera_status)
 
+    def refresh_camera_list(self) -> None:
+        selected_id = self.camera_select.currentData()
+        self.camera_select.blockSignals(True)
+        self.camera_select.clear()
+        self.camera_select.addItem("Select a camera", None)
+        for device in self._manager.devices:
+            self.camera_select.addItem(device.name, device.device_id)
+        selected_index = self.camera_select.findData(selected_id)
+        if selected_index >= 0:
+            self.camera_select.setCurrentIndex(selected_index)
+        self.camera_select.blockSignals(False)
+
     def scan_cameras(self) -> None:
         if importlib.util.find_spec("cv2") is None:
+            self.refresh_camera_list()
             self.camera_status.setText(
                 'OpenCV is not installed. Run: python -m pip install -e ".[vision]"'
             )
             return
-
         self.stop_preview()
-        for health in self._manager.health():
-            self._manager.unregister(health.camera_id)
-        devices = discover_local_cameras()
-        for device in devices:
-            self._manager.register(OpenCVCameraSource(device))
-        self.camera_select.clear()
-        self.camera_select.addItem("Select a camera", None)
-        for device in devices:
-            self.camera_select.addItem(device.name, device.device_id)
         import cv2  # type: ignore[import-not-found]
 
         self._cv2 = cv2
+        registered = set(self._manager.camera_ids)
+        local_devices = discover_local_cameras()
+        for device in local_devices:
+            if device.device_id not in registered:
+                self._manager.register(OpenCVCameraSource(device))
+        self.refresh_camera_list()
+        android_count = sum(
+            1 for device in self._manager.devices if device.backend == "android"
+        )
         self.camera_status.setText(
-            f"Found {len(devices)} local camera(s)."
-            if devices
-            else "No local cameras found."
+            f"Found {len(local_devices)} local camera(s); "
+            f"{android_count} Android phone(s) connected."
         )
 
     def start_preview(self) -> None:
@@ -159,6 +187,15 @@ class CameraPage(QWidget):
         if not isinstance(camera_id, str) or not camera_id:
             self.camera_status.setText("Select a camera first.")
             return
+        if self._cv2 is None:
+            if importlib.util.find_spec("cv2") is None:
+                self.camera_status.setText(
+                    'OpenCV is required for preview. Run: python -m pip install -e ".[vision]"'
+                )
+                return
+            import cv2  # type: ignore[import-not-found]
+
+            self._cv2 = cv2
         try:
             self._manager.start(camera_id)
         except CameraUnavailableError as exc:
@@ -202,7 +239,7 @@ class CameraPage(QWidget):
 
     def closeEvent(self, event: Any) -> None:
         self.stop_preview()
-        self._manager.stop_all()
+        self._device_timer.stop()
         super().closeEvent(event)
 
 
@@ -537,4 +574,5 @@ class VectraMainWindow(QMainWindow):
 
     def closeEvent(self, event: Any) -> None:
         self.camera_page.stop_preview()
+        self.android_hub.stop()
         super().closeEvent(event)
