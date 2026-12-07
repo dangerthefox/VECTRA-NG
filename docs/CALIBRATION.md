@@ -43,15 +43,18 @@ and RMS reprojection error.
 
 ## 2. Room marker coordinates
 
-Use one consistent room coordinate system measured in meters. Every room
-marker definition must specify:
+Use one consistent room coordinate system measured in meters. The example
+layout at `config/room_markers.example.json` uses +X right, +Y up, and +Z
+forward, with one 6x6 marker per wall. It is a template: adjust room dimensions,
+marker positions, and IDs to match your physical setup. Every room marker definition must specify:
 - the OpenCV dictionary name,
 - marker ID,
 - the four marker corner coordinates in world space.
 
 Corner order must match the detected ArUco order: top-left, top-right,
-bottom-right, bottom-left as viewed by the camera. Keep each marker flat and
-measure its physical placement carefully.
+bottom-right, bottom-left as viewed by the camera. The marker's printed
+orientation on each wall must match the corresponding corner coordinates. Keep
+each marker flat and measure its physical placement carefully.
 
 VECTRA supports separate dictionaries in the same frame. A common arrangement
 is a 4x4 dictionary for the headset reference marker and 6x6 markers for fixed
@@ -67,10 +70,10 @@ wall_marker = RoomMarkerDefinition(
     dictionary_name="DICT_6X6_250",
     marker_id=10,
     corners_world_m=(
-        (-1.0, 2.0, 0.0),
-        (-0.8, 2.0, 0.0),
-        (-0.8, 2.2, 0.0),
         (-1.0, 2.2, 0.0),
+        (-0.8, 2.2, 0.0),
+        (-0.8, 2.0, 0.0),
+        (-1.0, 2.0, 0.0),
     ),
 )
 ```
