@@ -31,7 +31,7 @@ class TrackingManager:
         return self._registry.get(self._active_provider_id)
 
     def provider_statuses(self) -> dict[str, ProviderStatus]:
-        return {provider.provider_id: provider.status() for provider in self._registry}
+        return {provider.provider_id: provider.status() for provider in self._registry.all()}
 
     def activate(self, provider_id: str) -> ProviderStatus:
         target = self._registry.get(provider_id)
