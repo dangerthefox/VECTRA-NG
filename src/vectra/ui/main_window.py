@@ -139,9 +139,12 @@ class CameraPage(QWidget):
         )
         preview_layout.addWidget(self.preview)
         root.addWidget(preview_panel, 1)
-        self.camera_status = QLabel(
+        hub_status = (
             f"Android camera server listening on TCP port {self._android_hub.bound_port}"
+            if self._android_hub.is_running
+            else "Android camera server is offline; check the configured port."
         )
+        self.camera_status = QLabel(hub_status)
         self.camera_status.setObjectName("muted")
         root.addWidget(self.camera_status)
 
