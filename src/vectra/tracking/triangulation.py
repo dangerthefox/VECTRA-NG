@@ -4,7 +4,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from vectra.calibration.models import CameraExtrinsics, CameraIntrinsics, CalibrationError
+from vectra.calibration.models import CameraExtrinsics, CameraIntrinsics
 from vectra.core.models import Keypoint3D, Vec3
 
 
