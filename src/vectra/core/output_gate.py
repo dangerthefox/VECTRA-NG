@@ -42,6 +42,8 @@ class LiveOutputGate:
                 "Live output is locked: valid room calibration, synchronized "
                 "observations, a non-empty 3D pose, and positive quality are required."
             )
+        if pose.timestamp_ns <= 0:
+            raise OutputLockedError("Live output is locked: pose timestamp is invalid.")
         current_time_ns = time.monotonic_ns() if now_ns is None else now_ns
         age_ns = current_time_ns - pose.timestamp_ns
         if age_ns > self._max_pose_age_ns:
