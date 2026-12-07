@@ -27,6 +27,13 @@ class ProviderRegistry:
             raise ProviderAlreadyRegisteredError(f"Provider '{key}' is already registered.")
         self._providers[key] = provider
 
+    def unregister(self, provider_id: str) -> TrackingProvider:
+        key = provider_id.strip().lower()
+        try:
+            return self._providers.pop(key)
+        except KeyError as exc:
+            raise ProviderNotFoundError(f"Unknown tracking provider: {key}") from exc
+
     def get(self, provider_id: str) -> TrackingProvider:
         key = provider_id.strip().lower()
         try:
