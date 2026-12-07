@@ -19,7 +19,7 @@ class FakeIds:
 class FakeArucoDetector:
     def detectMarkers(self, image: Any) -> tuple[Any, Any, list[Any]]:
         corners = [[[0, 0], [10, 0], [10, 10], [0, 10]]]
-        return [corners], FakeIds(), []
+        return corners, FakeIds(), []
 
 
 class FakeAruco:
