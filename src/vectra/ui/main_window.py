@@ -262,6 +262,10 @@ class CameraPage(QWidget):
                 label = self._preview_labels.get(camera_id)
                 if label is not None:
                     label.setText(f"Camera error\n{exc}")
+                tile = self._preview_tiles.pop(camera_id, None)
+                self._preview_labels.pop(camera_id, None)
+                if tile is not None:
+                    tile.deleteLater()
                 self.camera_status.setText(f"{camera_id}: {exc}")
                 continue
             if frame is None:
@@ -364,6 +368,8 @@ class VectraMainWindow(QMainWindow):
         self.setStyleSheet(APP_STYLE)
         self._nav_buttons: list[QPushButton] = []
         self._pages = QStackedWidget()
+        self._dashboard_metric_labels: dict[str, QLabel] = {}
+        self._dashboard_detail_labels: dict[str, QLabel] = {}
         self.services = AppServices()
         self.camera_manager = self.services.camera_manager
         self.android_hub = self.services.android_hub
@@ -456,6 +462,8 @@ class VectraMainWindow(QMainWindow):
         metric.setObjectName("metric")
         sub = QLabel(detail)
         sub.setObjectName("muted")
+        self._dashboard_metric_labels[label] = metric
+        self._dashboard_detail_labels[label] = sub
         box.addWidget(eyebrow)
         box.addWidget(metric)
         box.addWidget(sub)
@@ -509,6 +517,44 @@ class VectraMainWindow(QMainWindow):
         row.addWidget(health, 1)
         root.addLayout(row, 1)
         return page
+
+    def _refresh_dashboard(self) -> None:
+        devices = self.camera_manager.devices
+        health = self.camera_manager.health()
+        streaming = sum(1 for item in health if item.status.value == "streaming")
+        fps_values = [item.fps for item in health if item.fps > 0]
+        average_fps = sum(fps_values) / len(fps_values) if fps_values else 0.0
+        pose = self.services.tracking_manager.latest_pose()
+        output = self.services.output_controller
+
+        self._dashboard_metric_labels["Camera sources"].setText(str(len(devices)))
+        self._dashboard_detail_labels["Camera sources"].setText(
+            f"{streaming} streaming · {len(devices)} registered"
+        )
+        self._dashboard_metric_labels["Tracking rate"].setText(
+            f"{average_fps:.1f} FPS" if average_fps else "— FPS"
+        )
+        self._dashboard_detail_labels["Tracking rate"].setText("Average camera capture rate")
+        self._dashboard_metric_labels["Tracked joints"].setText(
+            str(len(pose.keypoints)) if pose is not None else "0"
+        )
+        self._dashboard_detail_labels["Tracked joints"].setText(
+            f"Pose quality {pose.quality:.2f}" if pose is not None else "No fresh fused 3D pose"
+        )
+        self._dashboard_metric_labels["Output"].setText(
+            "LIVE" if output is not None and output.is_running else "LOCKED"
+        )
+        if output is not None and output.last_error:
+            output_detail = output.last_error
+        elif output is not None and output.is_running:
+            output_detail = "VRChat OSC active"
+        else:
+            output_detail = "Waiting for validated pose"
+        self._dashboard_detail_labels["Output"].setText(output_detail)
+        self.dashboard_status.setText(
+            f"Active provider: {self.services.active_provider_id or 'none'} · "
+            f"Android camera hub: {'online' if self.android_hub.is_running else 'offline'}"
+        )
 
     def _calibration_page(self) -> QWidget:
         page = QWidget()
@@ -621,5 +667,7 @@ class VectraMainWindow(QMainWindow):
 
     def closeEvent(self, event: Any) -> None:
         self.camera_page.stop_preview()
+        if hasattr(self, "_dashboard_timer"):
+            self._dashboard_timer.stop()
         self.services.close()
         super().closeEvent(event)
