@@ -40,3 +40,6 @@ select = ["E", "F", "I", "UP", "B"]
 python_version = "3.11"
 strict = true
 mypy_path = "src"
+
+[tool.setuptools.package-data]
+"vectra.ui" = ["assets/*.svg"]
