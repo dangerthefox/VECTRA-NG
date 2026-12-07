@@ -47,3 +47,18 @@ def test_pose_detector_requires_a_local_model_path() -> None:
 def test_pose_detector_rejects_missing_image() -> None:
     with pytest.raises(ValueError, match="requires an image"):
         YoloPoseDetector(model=FakePoseModel([])).detect(image=None)
+
+def test_pose_detector_keeps_multiple_people_separate() -> None:
+    pose = SimpleNamespace(
+        xy=[
+            [[10.0, 20.0]],
+            [[50.0, 60.0]],
+        ],
+        conf=[[0.9], [0.7]],
+    )
+    model = FakePoseModel([SimpleNamespace(keypoints=pose)])
+    people = YoloPoseDetector(model=model).detect(image=object())
+
+    assert len(people) == 2
+    assert people[0].keypoints[0].position.x == 10.0
+    assert people[1].keypoints[0].position.x == 50.0
