@@ -42,7 +42,7 @@ python -m vectra.app
 The `vectra` command is also installed as an alias by the editable package install. If Windows resolves an older unrelated `vectra.exe`, use `vectra-ng` or reinstall the project with `python -m pip install -e .`.
 
 ## Desktop UI
-The desktop shell includes Dashboard, Cameras, Calibration, Tracking, Trackers, Providers, Output, and Settings pages. The Cameras page can scan local camera indices and show a live preview when OpenCV is installed. Android/IP camera streaming, room calibration solving, live pose estimation, 3D fusion, and VR output remain staged engine work; the UI labels these as pending rather than simulating live data.
+The desktop shell includes Dashboard, Cameras, Calibration, Tracking, Trackers, Providers, Output, and Settings pages. The Cameras page uses the shared camera manager for local discovery and preview. The native camera layer now has source contracts, OpenCV capture, camera lifecycle/health reporting, timestamp-skew validation, and ArUco detection for both 4x4 headset and 6x6 room-marker dictionaries. Android/IP streaming, room extrinsics solving, body pose estimation, 3D triangulation/fusion, and VR output remain staged engine work; the UI labels these as pending rather than simulating live data.
 
 ## Driver4VR integration status
 The Driver4VR adapter detects the installation, reports process status, and supports opt-in launch management. VECTRA does not yet ingest Driver4VR poses; a supported pose-data transport must be verified before claiming live hybrid fusion. See [docs/DRIVER4VR_INTEGRATION.md](docs/DRIVER4VR_INTEGRATION.md).
