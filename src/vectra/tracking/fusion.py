@@ -80,7 +80,7 @@ class PoseFusionEngine:
 
         fused_keypoints: list[Keypoint3D] = []
         joint_qualities: list[float] = []
-        for joint_name, observations in observations_by_joint.items():
+        for _joint_name, observations in observations_by_joint.items():
             if len(observations) < 2:
                 continue
             try:
