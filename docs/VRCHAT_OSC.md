@@ -41,9 +41,11 @@ tracker IDs; sending fewer high-quality points may produce better IK than
 sending every uncertain joint.
 
 Head position and rotation are optional alignment references. Head rotation
-is sent only when the pose contains a solved Euler orientation. Likewise,
-body tracker rotations are sent only when available. The current camera
-triangulation stage estimates positions, not all tracker orientations.
+is sent only when the pose contains a solved Euler orientation; the current
+camera pipeline does not yet derive headset-marker orientation. The native
+postprocessor derives basic segment orientations for hip, chest, upper-arm,
+knee, and ankle trackers. These are useful initial estimates, not a complete
+six-degree-of-freedom anatomical solver.
 
 ## Safety
 
