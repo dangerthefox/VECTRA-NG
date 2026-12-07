@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from threading import RLock
+import time
 
 from vectra.cameras.base import CameraFrame, CameraSource
 from vectra.core.models import CameraHealth, DeviceStatus
@@ -14,6 +15,7 @@ class _CameraRuntime:
     detail: str = ""
     frames_received: int = 0
     started_at_ns: int | None = None
+    last_frame_ns: int | None = None
 
 
 class CameraManager:
@@ -54,7 +56,8 @@ class CameraManager:
                 raise
             runtime.status = DeviceStatus.STREAMING
             runtime.frames_received = 0
-            runtime.started_at_ns = None
+            runtime.started_at_ns = time.monotonic_ns()
+            runtime.last_frame_ns = None
 
     def stop(self, camera_id: str) -> None:
         with self._lock:
@@ -62,6 +65,7 @@ class CameraManager:
             runtime.source.close()
             runtime.status = DeviceStatus.DISCONNECTED
             runtime.started_at_ns = None
+            runtime.last_frame_ns = None
 
     def stop_all(self) -> None:
         with self._lock:
@@ -69,6 +73,7 @@ class CameraManager:
                 runtime.source.close()
                 runtime.status = DeviceStatus.DISCONNECTED
                 runtime.started_at_ns = None
+                runtime.last_frame_ns = None
 
     def read(self, camera_id: str) -> CameraFrame | None:
         with self._lock:
@@ -84,8 +89,7 @@ class CameraManager:
                 raise
             if frame is not None:
                 runtime.frames_received += 1
-                if runtime.started_at_ns is None:
-                    runtime.started_at_ns = frame.timestamp_ns
+                runtime.last_frame_ns = frame.timestamp_ns
             return frame
 
     def read_all(self) -> dict[str, CameraFrame]:
@@ -111,11 +115,16 @@ class CameraManager:
             )
 
     def _fps(self, runtime: _CameraRuntime) -> float:
-        if runtime.started_at_ns is None or runtime.frames_received < 2:
+        if (
+            runtime.started_at_ns is None
+            or runtime.last_frame_ns is None
+            or runtime.frames_received < 2
+        ):
             return 0.0
-        elapsed = (runtime.source.device.index or 0)  # replaced below by frame timing
-        del elapsed
-        return 0.0
+        elapsed_ns = runtime.last_frame_ns - runtime.started_at_ns
+        if elapsed_ns <= 0:
+            return 0.0
+        return (runtime.frames_received - 1) * 1_000_000_000 / elapsed_ns
 
     def _runtime(self, camera_id: str) -> _CameraRuntime:
         try:
