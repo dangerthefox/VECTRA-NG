@@ -98,7 +98,7 @@ class LiveOutputController:
                 return False
         try:
             self._gate.publish(pose, self._output, now_ns=now_ns)
-        except (OutputLockedError, OSError, ValueError) as exc:
+        except Exception as exc:
             self._set_error(str(exc))
             return False
         with self._lock:
