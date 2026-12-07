@@ -60,3 +60,43 @@ class CameraExtrinsics:
             raise CalibrationError("Camera position must contain 3 values.")
         if self.reprojection_error_px < 0:
             raise CalibrationError("Reprojection error cannot be negative.")
+
+@dataclass(frozen=True, slots=True)
+class CalibrationProfile:
+    profile_id: str
+    world_frame: str
+    camera_intrinsics: dict[str, CameraIntrinsics]
+    camera_extrinsics: dict[str, CameraExtrinsics]
+    marker_definitions: tuple[RoomMarkerDefinition, ...]
+    created_at_ns: int
+
+    def __post_init__(self) -> None:
+        if not self.profile_id or any(
+            character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+            for character in self.profile_id
+        ):
+            raise CalibrationError("Profile ID may contain only letters, numbers, '_' and '-'.")
+        if not self.world_frame.strip():
+            raise CalibrationError("World frame name cannot be empty.")
+        if self.created_at_ns <= 0:
+            raise CalibrationError("Calibration creation timestamp must be positive.")
+        for camera_id, intrinsics in self.camera_intrinsics.items():
+            if camera_id != intrinsics.camera_id:
+                raise CalibrationError("Intrinsics mapping key does not match camera ID.")
+        for camera_id, extrinsics in self.camera_extrinsics.items():
+            if camera_id != extrinsics.camera_id:
+                raise CalibrationError("Extrinsics mapping key does not match camera ID.")
+
+    @property
+    def calibrated_camera_ids(self) -> tuple[str, ...]:
+        return tuple(sorted(set(self.camera_intrinsics) & set(self.camera_extrinsics)))
+
+    @property
+    def is_valid(self) -> bool:
+        if len(self.calibrated_camera_ids) < 2:
+            return False
+        return all(
+            self.camera_intrinsics[camera_id].reprojection_error_px <= 5.0
+            and self.camera_extrinsics[camera_id].reprojection_error_px <= 5.0
+            for camera_id in self.calibrated_camera_ids
+        )
