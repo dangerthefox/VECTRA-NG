@@ -16,6 +16,7 @@ class ChessboardCalibrator:
         rows: int = 6,
         square_size_m: float = 0.024,
         minimum_views: int = 8,
+        min_corner_shift_px: float = 0.0,
         cv2_module: Any | None = None,
         numpy_module: Any | None = None,
     ) -> None:
@@ -27,10 +28,13 @@ class ChessboardCalibrator:
             raise ValueError("Chessboard square size must be positive.")
         if minimum_views < 3:
             raise ValueError("At least 3 calibration views are required.")
+        if min_corner_shift_px < 0:
+            raise ValueError("Minimum corner shift cannot be negative.")
         self.camera_id = camera_id
         self.pattern_size = (columns, rows)
         self.square_size_m = square_size_m
         self.minimum_views = minimum_views
+        self.min_corner_shift_px = min_corner_shift_px
         self._cv2 = cv2_module
         self._numpy = numpy_module
         self._object_points: list[Any] = []
@@ -69,6 +73,12 @@ class ChessboardCalibrator:
             0.001,
         )
         refined = cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), criteria)
+        if self.min_corner_shift_px and self._image_points:
+            previous = self._image_points[-1].reshape(-1, 2)
+            current = refined.reshape(-1, 2)
+            mean_shift = float(np.linalg.norm(current - previous, axis=1).mean())
+            if mean_shift < self.min_corner_shift_px:
+                return False
         object_grid = np.zeros(
             (self.pattern_size[0] * self.pattern_size[1], 3),
             dtype=np.float32,
