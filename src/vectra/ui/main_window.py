@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import importlib.util
+import socket
+from pathlib import Path
 from collections.abc import Callable
 from typing import Any
 
@@ -42,6 +44,7 @@ QWidget { color: #e8edf5; font-family: Segoe UI, sans-serif; font-size: 10pt; }
 QFrame#sidebar { background: #10151f; border-right: 1px solid #202938; }
 QFrame#topbar, QFrame#panel { background: #121925; border: 1px solid #202c3d; border-radius: 12px; }
 QLabel#brand { color: #f4f7fb; font-size: 17pt; font-weight: 700; letter-spacing: 2px; }
+QLabel#networkEndpoint { background: #10283a; border: 1px solid #245675; border-radius: 8px; padding: 10px 12px; color: #78d4fa; font-weight: 650; }
 QLabel#muted { color: #8795a9; }
 QLabel#pageTitle { font-size: 21pt; font-weight: 650; color: #f5f7fb; }
 QLabel#metric { font-size: 23pt; font-weight: 700; color: #f4f7fb; }
@@ -70,6 +73,31 @@ NAV_ITEMS = (
     ("Output", "VR integrations"),
     ("Settings", "Preferences"),
 )
+
+
+def local_ipv4_addresses() -> tuple[str, ...]:
+    """Return usable LAN IPv4 addresses for phones to connect to this PC."""
+    addresses: set[str] = set()
+    route_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        # UDP connect selects the outbound interface without sending a packet.
+        route_socket.connect(("192.0.2.1", 1))
+        address = route_socket.getsockname()[0]
+        if address and not address.startswith("127."):
+            addresses.add(address)
+    except OSError:
+        pass
+    finally:
+        route_socket.close()
+
+    try:
+        for item in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            address = item[4][0]
+            if address and not address.startswith("127."):
+                addresses.add(address)
+    except OSError:
+        pass
+    return tuple(sorted(addresses))
 
 
 def panel() -> QFrame:
@@ -146,9 +174,24 @@ class CameraPage(QWidget):
         self.preview_grid = QGridLayout(preview_panel)
         self.preview_grid.setSpacing(12)
         root.addWidget(preview_panel, 1)
+        self.network_endpoint = QLabel(self._hub_endpoint_text())
+        self.network_endpoint.setObjectName("networkEndpoint")
+        self.network_endpoint.setWordWrap(True)
+        root.addWidget(self.network_endpoint)
         self.camera_status = QLabel(self._hub_status_text())
         self.camera_status.setObjectName("muted")
         root.addWidget(self.camera_status)
+
+    def _hub_endpoint_text(self) -> str:
+        if not self._android_hub.is_running:
+            return "PHONE CONNECTION  ·  Hub offline"
+        addresses = local_ipv4_addresses()
+        endpoint = "  |  ".join(
+            f"{address}:{self._android_hub.bound_port}" for address in addresses
+        )
+        if not endpoint:
+            endpoint = f"Find this PC's LAN IP · TCP {self._android_hub.bound_port}"
+        return f"PHONE CONNECTION  ·  Enter this address in VECTRA Camera:  {endpoint}"
 
     def _hub_status_text(self) -> str:
         if self._android_hub.is_running:
@@ -307,6 +350,7 @@ class CameraPage(QWidget):
             tile.deleteLater()
         self._preview_tiles.clear()
         self._preview_labels.clear()
+        self.network_endpoint.setText(self._hub_endpoint_text())
         self.camera_status.setText(self._hub_status_text())
 
     def closeEvent(self, event: Any) -> None:
@@ -406,8 +450,20 @@ class VectraMainWindow(QMainWindow):
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(16, 24, 16, 18)
         side.setSpacing(9)
-        brand = QLabel("VECTRA")
+        brand = QLabel()
         brand.setObjectName("brand")
+        logo_path = Path(__file__).parent / "assets" / "vectra-wordmark.svg"
+        logo = QPixmap(str(logo_path))
+        if not logo.isNull():
+            brand.setPixmap(
+                logo.scaled(
+                    190, 78,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+            )
+        else:
+            brand.setText("VECTRA")
         side.addWidget(brand)
         version = QLabel("MOTION CAPTURE STUDIO  ·  NG")
         version.setObjectName("muted")
