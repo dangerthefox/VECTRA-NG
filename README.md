@@ -9,6 +9,7 @@ VECTRA-NG is a clean-slate successor to VECTRA. It separates camera acquisition,
 ## Design goals
 - Windows and Linux first, with macOS compatibility in mind
 - USB, IP, and Android camera sources behind one camera interface
+- Pluggable tracking providers: VECTRA Native and external engines such as Driver4VR
 - Explicit calibration, synchronization, and tracking health
 - No live tracking output until a fresh, valid fused 3D pose exists
 - Optional AI and hardware dependencies; core tests need no camera or GPU
@@ -21,12 +22,20 @@ src/vectra/
   cameras/      Camera sources, discovery, synchronization
   calibration/ Intrinsics, extrinsics, room coordinate system
   tracking/     2D pose, triangulation, fusion
+  providers/    Provider contracts, registry, manager, Driver4VR adapter
   skeleton/     Skeleton model, constraints, IK
   outputs/      VRChat OSC and future adapters
   recording/    Takes, playback, export
   core/         Events, models, state, interfaces
   ui/           Desktop user interface
 ```
+
+### Driver4VR integration status
+
+The first Driver4VR milestone detects the installation, reports process status,
+and supports opt-in launch management. VECTRA does not yet ingest Driver4VR
+poses; a supported pose-data transport must be verified before claiming live
+hybrid fusion. See [docs/DRIVER4VR_INTEGRATION.md](docs/DRIVER4VR_INTEGRATION.md).
 
 ## Quick start
 Python 3.11–3.14.
@@ -52,12 +61,9 @@ A detector returning keypoints does not make a pose safe to publish. Live output
 - [x] Clean package layout and typed core contracts
 - [x] Calibration-aware live-output safety gate
 - [x] Unit-test and CI foundation
-- [ ] USB/IP camera capture and device diagnostics
-- [ ] Android phone streaming client
-- [ ] Intrinsic and shared-marker extrinsic calibration
-- [ ] Multi-camera triangulation and pose fusion
-- [ ] Skeleton constraints, IK, and floor alignment
-- [ ] VRChat OSC, then Resonite and SlimeVR adapters
-- [ ] Recording, playback, export, and full studio UI
+- [x] Hybrid provider contracts, registry, manager, and Driver4VR lifecycle adapter
+- [ ] Verify and implement a supported Driver4VR pose-data bridge
+- [ ] Native multi-camera capture, calibration, and tracking
+- [ ] VRChat OSC, SteamVR output, recording, and full studio UI
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/DRIVER4VR_INTEGRATION.md](docs/DRIVER4VR_INTEGRATION.md).
