@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import importlib.util
 import socket
-from pathlib import Path
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt, QTimer
@@ -44,7 +44,10 @@ QWidget { color: #e8edf5; font-family: Segoe UI, sans-serif; font-size: 10pt; }
 QFrame#sidebar { background: #10151f; border-right: 1px solid #202938; }
 QFrame#topbar, QFrame#panel { background: #121925; border: 1px solid #202c3d; border-radius: 12px; }
 QLabel#brand { color: #f4f7fb; font-size: 17pt; font-weight: 700; letter-spacing: 2px; }
-QLabel#networkEndpoint { background: #10283a; border: 1px solid #245675; border-radius: 8px; padding: 10px 12px; color: #78d4fa; font-weight: 650; }
+QLabel#networkEndpoint {
+ background: #10283a; border: 1px solid #245675; border-radius: 8px;
+ padding: 10px 12px; color: #78d4fa; font-weight: 650;
+}
 QLabel#muted { color: #8795a9; }
 QLabel#pageTitle { font-size: 21pt; font-weight: 650; color: #f5f7fb; }
 QLabel#metric { font-size: 23pt; font-weight: 700; color: #f4f7fb; }
