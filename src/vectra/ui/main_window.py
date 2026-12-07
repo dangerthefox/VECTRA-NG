@@ -78,12 +78,14 @@ NAV_ITEMS = (
 def local_ipv4_addresses() -> tuple[str, ...]:
     """Return usable LAN IPv4 addresses for phones to connect to this PC."""
     addresses: set[str] = set()
+    primary_address: str | None = None
     route_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         # UDP connect selects the outbound interface without sending a packet.
         route_socket.connect(("192.0.2.1", 1))
         address = route_socket.getsockname()[0]
         if address and not address.startswith("127."):
+            primary_address = address
             addresses.add(address)
     except OSError:
         pass
@@ -97,7 +99,10 @@ def local_ipv4_addresses() -> tuple[str, ...]:
                 addresses.add(address)
     except OSError:
         pass
-    return tuple(sorted(addresses))
+    ordered = ([primary_address] if primary_address else []) + sorted(
+        address for address in addresses if address != primary_address
+    )
+    return tuple(ordered)
 
 
 def panel() -> QFrame:
