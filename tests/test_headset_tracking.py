@@ -125,3 +125,20 @@ def test_headset_pose_fusion_averages_positions_and_wrap_safe_angles() -> None:
     assert result.position == Vec3(1.0, 1.0, 0.0)
     assert abs(abs(result.orientation_euler_deg.y) - 180.0) < 0.01
     assert result.camera_id == "phone_left+phone_right"
+
+
+def test_headset_rotation_conversion_uses_unity_zxy_euler_order() -> None:
+    angle = np.radians(30.0)
+    rotation = np.array(
+        [
+            [np.cos(angle), 0.0, np.sin(angle)],
+            [0.0, 1.0, 0.0],
+            [-np.sin(angle), 0.0, np.cos(angle)],
+        ]
+    )
+
+    result = HeadsetPoseEstimator._rotation_to_euler(rotation)
+
+    assert result.x == pytest.approx(0.0)
+    assert result.y == pytest.approx(30.0)
+    assert result.z == pytest.approx(0.0)
