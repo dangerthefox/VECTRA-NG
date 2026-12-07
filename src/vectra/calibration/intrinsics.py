@@ -88,7 +88,7 @@ class ChessboardCalibrator:
                 f"Need {self.minimum_views} valid chessboard views; "
                 f"only {self.sample_count} have been collected."
             )
-        cv2, np = self._get_modules()
+        cv2, _np = self._get_modules()
         rms, matrix, distortion, _rotations, _translations = cv2.calibrateCamera(
             self._object_points,
             self._image_points,
