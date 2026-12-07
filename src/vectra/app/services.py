@@ -5,9 +5,16 @@ import os
 import re
 from dataclasses import asdict
 from pathlib import Path
+from time import time_ns
 from typing import Any
 
-from vectra.calibration import CalibrationProfile, CalibrationStore, CameraIntrinsics
+from vectra.calibration import (
+    CalibrationProfile,
+    CalibrationStore,
+    CameraExtrinsics,
+    CameraIntrinsics,
+    RoomMarkerDefinition,
+)
 from vectra.cameras import AndroidCameraHub, CameraManager
 from vectra.cameras.synchronization import FrameSynchronizer
 from vectra.outputs import LiveOutputController, TrackingSpaceTransform, VRChatOSCOutput
@@ -59,6 +66,10 @@ class AppServices:
         self.calibration_profile: CalibrationProfile | None = None
         self.intrinsics_draft_dir = self.data_dir / "calibration-drafts"
         self.intrinsics_drafts = self._load_intrinsics_drafts()
+        self.extrinsics_draft_dir = self.data_dir / "extrinsics-drafts"
+        self.extrinsics_drafts = self._load_extrinsics_drafts()
+        self.marker_layout_path = self.data_dir / "room-markers.json"
+        self.marker_definitions = self._load_marker_definitions()
         self.pose_model_path = str(self._settings.get("pose_model_path", ""))
 
         self.provider_registry = ProviderRegistry()
@@ -129,6 +140,114 @@ class AppServices:
                 continue
             drafts[intrinsics.camera_id] = intrinsics
         return drafts
+
+    def save_marker_definitions(
+        self, definitions: tuple[RoomMarkerDefinition, ...]
+    ) -> None:
+        if not definitions:
+            raise AppServiceError("At least one room marker definition is required.")
+        self.marker_layout_path.write_text(
+            json.dumps(
+                [
+                    {
+                        "dictionary_name": marker.dictionary_name,
+                        "marker_id": marker.marker_id,
+                        "corners_world_m": marker.corners_world_m,
+                    }
+                    for marker in definitions
+                ],
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        self.marker_definitions = definitions
+
+    def _load_marker_definitions(self) -> tuple[RoomMarkerDefinition, ...]:
+        if not self.marker_layout_path.exists():
+            return ()
+        try:
+            payload = json.loads(self.marker_layout_path.read_text(encoding="utf-8"))
+            return tuple(
+                RoomMarkerDefinition(
+                    dictionary_name=str(item["dictionary_name"]),
+                    marker_id=int(item["marker_id"]),
+                    corners_world_m=tuple(
+                        (float(point[0]), float(point[1]), float(point[2]))
+                        for point in item["corners_world_m"]
+                    ),
+                )
+                for item in payload
+            )
+        except (OSError, KeyError, TypeError, ValueError):
+            return ()
+
+    def save_extrinsics_draft(self, extrinsics: CameraExtrinsics) -> None:
+        self.extrinsics_draft_dir.mkdir(parents=True, exist_ok=True)
+        self.extrinsics_drafts[extrinsics.camera_id] = extrinsics
+        safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", extrinsics.camera_id)
+        destination = self.extrinsics_draft_dir / f"{safe_id}.json"
+        temporary = destination.with_suffix(".json.tmp")
+        temporary.write_text(
+            json.dumps(asdict(extrinsics), indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        temporary.replace(destination)
+
+    def _load_extrinsics_drafts(self) -> dict[str, CameraExtrinsics]:
+        drafts: dict[str, CameraExtrinsics] = {}
+        if not self.extrinsics_draft_dir.exists():
+            return drafts
+        for path in self.extrinsics_draft_dir.glob("*.json"):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    continue
+                data["world_to_camera_rotation"] = tuple(
+                    data["world_to_camera_rotation"]
+                )
+                data["world_to_camera_translation_m"] = tuple(
+                    data["world_to_camera_translation_m"]
+                )
+                data["camera_position_world_m"] = tuple(
+                    data["camera_position_world_m"]
+                )
+                data["marker_ids"] = tuple(data["marker_ids"])
+                extrinsics = CameraExtrinsics(**data)
+            except (OSError, KeyError, TypeError, ValueError):
+                continue
+            drafts[extrinsics.camera_id] = extrinsics
+        return drafts
+
+    def create_calibration_profile(
+        self, profile_id: str, world_frame: str
+    ) -> CalibrationProfile:
+        camera_ids = tuple(
+            sorted(set(self.intrinsics_drafts) & set(self.extrinsics_drafts))
+        )
+        if len(camera_ids) < 2:
+            raise AppServiceError(
+                "Solve both intrinsics and room extrinsics for at least two cameras."
+            )
+        profile = CalibrationProfile(
+            profile_id=profile_id,
+            world_frame=world_frame,
+            camera_intrinsics={
+                camera_id: self.intrinsics_drafts[camera_id] for camera_id in camera_ids
+            },
+            camera_extrinsics={
+                camera_id: self.extrinsics_drafts[camera_id] for camera_id in camera_ids
+            },
+            marker_definitions=self.marker_definitions,
+            created_at_ns=time_ns(),
+        )
+        if not profile.is_valid:
+            raise AppServiceError(
+                "Profile reprojection error must be no greater than 5 px for each camera."
+            )
+        self.calibration_store.save(profile)
+        self.calibration_profile = profile
+        return profile
 
     def save_pose_model_path(self, model_path: str | Path) -> None:
         self.pose_model_path = str(model_path)
