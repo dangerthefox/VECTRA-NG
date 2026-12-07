@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-from typing import cast
 
 
 def main() -> int:
@@ -17,27 +16,23 @@ def main() -> int:
         return 0
 
     try:
-        from PySide6.QtWidgets import QApplication, QLabel, QMainWindow  # type: ignore[import-not-found]
+        from PySide6.QtWidgets import QApplication
     except ImportError:
         print(
-            "VECTRA-NG core is installed. Install the desktop UI with "
-            "`python -m pip install -e '.[ui]'`.",
+            "VECTRA-NG desktop UI is not installed. Run "
+            "`python -m pip install -e ".[ui]"`.",
             file=sys.stderr,
         )
         return 2
 
+    from vectra.ui.main_window import VectraMainWindow
+
     app = QApplication(sys.argv)
-    window = QMainWindow()
-    window.setWindowTitle("VECTRA-NG")
-    window.resize(1100, 700)
-    window.setCentralWidget(
-        QLabel(
-            "VECTRA-NG\n\nFoundation build — camera, calibration, tracking, skeleton, "
-            "recording, and output modules are being brought online."
-        )
-    )
+    app.setApplicationName("VECTRA-NG")
+    app.setOrganizationName("VECTRA")
+    window = VectraMainWindow()
     window.show()
-    return cast(int, app.exec())
+    return app.exec()
 
 
 if __name__ == "__main__":
