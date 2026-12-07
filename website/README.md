@@ -24,3 +24,7 @@ The download button links to GitHub Releases. It detects the latest published re
 - Visual design: `assets/site.css`
 - Release lookup and mobile navigation: `assets/site.js`
 - Brand assets: `assets/*.svg`
+
+## Authorship & AI disclosure
+
+The VECTRA-NG website (`index.html`, styles, scripts, and brand assets) was designed and implemented by OpenAI ChatGPT (GPT-6) under the direction of the project maintainer. The maintainer provided the project goals, product direction, and review; the AI assistant generated the website implementation. This disclosure is intentional so visitors can distinguish AI-generated implementation work from the maintainer's project direction.
