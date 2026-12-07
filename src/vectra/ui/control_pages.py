@@ -333,6 +333,8 @@ class OutputPage(QWidget):
                 for item in self.trackers_input.text().split(",")
                 if item.strip()
             )
+            if not tracker_ids:
+                raise ValueError("Select at least one body tracker ID.")
             self._services.start_vrchat_output(
                 host=self.host_input.text().strip(),
                 port=self.port_input.value(),
