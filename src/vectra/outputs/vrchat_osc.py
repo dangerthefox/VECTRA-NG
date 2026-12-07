@@ -71,15 +71,23 @@ class VRChatOSCOutput:
         port: int = 9000,
         *,
         transform: TrackingSpaceTransform | None = None,
+        enabled_tracker_ids: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7, 8),
         transport_factory: Callable[[], OSCTransport] | None = None,
     ) -> None:
         if not host:
             raise ValueError("OSC host cannot be empty.")
         if not 1 <= port <= 65535:
             raise ValueError("OSC port must be between 1 and 65535.")
+        if not enabled_tracker_ids or any(
+            tracker_id not in range(1, 9) for tracker_id in enabled_tracker_ids
+        ):
+            raise ValueError("Enabled tracker IDs must be selected from 1 through 8.")
+        if len(set(enabled_tracker_ids)) != len(enabled_tracker_ids):
+            raise ValueError("Enabled tracker IDs must be unique.")
         self.host = host
         self.port = port
         self.transform = transform or TrackingSpaceTransform()
+        self.enabled_tracker_ids = frozenset(enabled_tracker_ids)
         self._transport = (
             transport_factory()
             if transport_factory is not None
@@ -88,7 +96,11 @@ class VRChatOSCOutput:
 
     def publish(self, pose: Pose3D) -> None:
         points = {keypoint.name: keypoint for keypoint in pose.keypoints}
-        positions = self._tracker_positions(points)
+        positions = tuple(
+            item
+            for item in self._tracker_positions(points)
+            if item[0] in self.enabled_tracker_ids
+        )
         head = points.get("head")
         if not positions and head is None:
             raise ValueError("Pose does not contain enough recognized body joints.")
