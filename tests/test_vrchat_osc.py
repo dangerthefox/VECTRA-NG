@@ -155,6 +155,7 @@ def test_vrchat_output_sends_optional_head_alignment_position() -> None:
         "/tracking/trackers/head/position"
     )
 
+
 def test_vrchat_output_can_select_conservative_tracker_subset() -> None:
     transport = FakeTransport()
     output = VRChatOSCOutput(
