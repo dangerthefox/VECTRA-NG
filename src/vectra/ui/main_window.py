@@ -446,7 +446,8 @@ class VectraMainWindow(QMainWindow):
         content_layout.addWidget(topbar)
         self._pages.addWidget(self._dashboard_page())
         self._pages.addWidget(self.camera_page)
-        self._pages.addWidget(CalibrationPage(self.services))
+        self.calibration_page = CalibrationPage(self.services)
+        self._pages.addWidget(self.calibration_page)
         self._pages.addWidget(TrackingPage(self.services))
         self._pages.addWidget(self._simple_page(
             "Trackers",
@@ -531,6 +532,15 @@ class VectraMainWindow(QMainWindow):
         row.addWidget(quick, 1)
         row.addWidget(health, 1)
         root.addLayout(row, 1)
+        self.dashboard_status = QLabel()
+        self.dashboard_status.setObjectName("muted")
+        self.dashboard_status.setWordWrap(True)
+        root.addWidget(self.dashboard_status)
+        self._dashboard_timer = QTimer(self)
+        self._dashboard_timer.setInterval(500)
+        self._dashboard_timer.timeout.connect(self._refresh_dashboard)
+        self._dashboard_timer.start()
+        self._refresh_dashboard()
         return page
 
     def _refresh_dashboard(self) -> None:
@@ -571,84 +581,6 @@ class VectraMainWindow(QMainWindow):
             f"Android camera hub: {'online' if self.android_hub.is_running else 'offline'}"
         )
 
-    def _calibration_page(self) -> QWidget:
-        page = QWidget()
-        root = QVBoxLayout(page)
-        root.setContentsMargins(8, 14, 8, 8)
-        root.addLayout(
-            heading(
-                "Room calibration",
-                "Establish camera geometry before enabling spatial tracking.",
-            )
-        )
-        for number, title, detail in (
-            (
-                "01", "Camera intrinsics",
-                "Measure lens parameters and image geometry for each camera.",
-            ),
-            (
-                "02", "Room reference markers",
-                "Place and identify your printed ArUco reference markers.",
-            ),
-            (
-                "03", "Camera extrinsics",
-                "Solve each camera's position and orientation in one room coordinate system.",
-            ),
-            (
-                "04", "Validation",
-                "Check reprojection error, camera agreement, and calibration stability.",
-            ),
-        ):
-            card = panel()
-            line = QHBoxLayout(card)
-            num = QLabel(number)
-            num.setStyleSheet("font-size: 20pt; color: #46bce8; font-weight: 700;")
-            text_box = QVBoxLayout()
-            name = QLabel(title)
-            name.setStyleSheet("font-weight: 650;")
-            desc = QLabel(detail)
-            desc.setObjectName("muted")
-            text_box.addWidget(name)
-            text_box.addWidget(desc)
-            line.addWidget(num)
-            line.addLayout(text_box, 1)
-            state = QLabel("NOT STARTED")
-            state.setStyleSheet("color: #e3b45e; font-weight: 650;")
-            line.addWidget(state)
-            root.addWidget(card)
-        warning = QLabel(
-            "Live output is locked. Calibration workflow UI is present; "
-            "calibration solving is not implemented yet."
-        )
-        warning.setObjectName("muted")
-        root.addWidget(warning)
-        root.addStretch(1)
-        return page
-
-    def _tracking_page(self) -> QWidget:
-        page = QWidget()
-        root = QVBoxLayout(page)
-        root.setContentsMargins(8, 14, 8, 8)
-        root.addLayout(
-            heading(
-                "3D body tracking",
-                "Fused skeletal pose visualization and tracking health.",
-            )
-        )
-        view_panel = panel()
-        box = QVBoxLayout(view_panel)
-        view = SkeletonView()
-        view.setMinimumHeight(430)
-        box.addWidget(view)
-        root.addWidget(view_panel, 1)
-        status = QLabel(
-            "WAITING FOR CALIBRATION · WAITING FOR SYNCHRONIZED CAMERA "
-            "OBSERVATIONS · NO LIVE POSE"
-        )
-        status.setStyleSheet("color: #e3b45e; font-weight: 650;")
-        root.addWidget(status)
-        return page
-
     def _simple_page(
         self, title: str, subtitle: str, description: str, items: tuple[str, ...]
     ) -> QWidget:
@@ -679,9 +611,12 @@ class VectraMainWindow(QMainWindow):
             button.setChecked(button_index == index)
         if index != 1:
             self.camera_page.stop_preview()
+        if index != 2:
+            self.calibration_page.stop_capture()
 
     def closeEvent(self, event: Any) -> None:
         self.camera_page.stop_preview()
+        self.calibration_page.stop_capture()
         if hasattr(self, "_dashboard_timer"):
             self._dashboard_timer.stop()
         self.services.close()
