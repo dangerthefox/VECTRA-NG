@@ -928,8 +928,10 @@ class SettingsPage(QWidget):
             dictionary_name=self.headset_dictionary_input.currentText(),
             marker_id=self.headset_marker_id_input.value(),
             marker_size_m=self.headset_marker_size_input.value() / 1000.0,
-            marker_to_head_offset_m=tuple(
-                field.value() / 1000.0 for field in self.headset_offset_inputs
+            marker_to_head_offset_m=(
+                self.headset_offset_inputs[0].value() / 1000.0,
+                self.headset_offset_inputs[1].value() / 1000.0,
+                self.headset_offset_inputs[2].value() / 1000.0,
             ),
         )
         self._services.save_headset_marker_config(marker_config)
