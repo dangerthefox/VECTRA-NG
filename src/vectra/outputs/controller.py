@@ -6,12 +6,13 @@ from typing import Protocol
 
 from vectra.core.models import Pose3D
 from vectra.core.output_gate import LiveOutputGate, OutputLockedError
+from vectra.providers.base import ProviderStatus
 
 
 class PoseProvider(Protocol):
     def latest_pose(self) -> Pose3D | None: ...
 
-    def status(self) -> object: ...
+    def status(self) -> ProviderStatus: ...
 
 
 class PoseOutput(Protocol):
@@ -61,7 +62,7 @@ class LiveOutputController:
             if self._running:
                 return
         status = self._provider.status()
-        if not getattr(status, "running", False):
+        if not status.running:
             raise OutputControllerError("Tracking provider must be running before output starts.")
         self._stop_event.clear()
         thread = Thread(target=self._run_loop, name="vectra-live-output", daemon=True)
