@@ -22,9 +22,15 @@ class FakeNumpy:
 
 class FakeCV2:
     IMREAD_COLOR = 1
+    ROTATE_90_CLOCKWISE = 90
+    ROTATE_180 = 180
+    ROTATE_90_COUNTERCLOCKWISE = 270
 
-    def imdecode(self, encoded: bytes, flags: int) -> dict[str, bytes]:
+    def imdecode(self, encoded: bytes, flags: int) -> dict[str, Any]:
         return {"payload": encoded}
+
+    def rotate(self, image: dict[str, Any], code: int) -> dict[str, Any]:
+        return {"payload": image["payload"], "rotation": code}
 
 
 def test_network_camera_source_keeps_latest_frames_and_counts_drops() -> None:
@@ -124,3 +130,19 @@ def test_android_hub_rejects_wrong_authentication_token() -> None:
     finally:
         client.close()
         hub.stop()
+
+def test_android_camera_source_applies_camera_rotation() -> None:
+    source = NetworkCameraSource(
+        "phone_right",
+        "Phone Right",
+        cv2_module=FakeCV2(),
+        numpy_module=FakeNumpy(),
+    )
+    source.push_jpeg(3, b"jpeg", rotation_degrees=90)
+    source.open()
+
+    frame = source.read()
+
+    assert frame is not None
+    assert frame.image == {"payload": b"jpeg", "rotation": 90}
+    assert frame.rotation_degrees == 0
