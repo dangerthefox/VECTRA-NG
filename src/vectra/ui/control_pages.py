@@ -302,7 +302,10 @@ class PosePreviewWidget(QWidget):
         max_y = max(point[1] for point in projected.values())
         span_x = max(max_x - min_x, 0.25)
         span_y = max(max_y - min_y, 0.5)
-        scale = min((self.width() - 100) / span_x, (self.height() - 100) / span_y)
+        scale = max(
+            0.1,
+            min((self.width() - 100) / span_x, (self.height() - 100) / span_y),
+        )
         center_x = (min_x + max_x) / 2
         screen_points = {
             name: QPointF(
