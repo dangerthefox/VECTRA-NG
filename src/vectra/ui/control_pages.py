@@ -56,6 +56,7 @@ class CalibrationPage(QWidget):
         self._active_camera_id: str | None = None
         self._latest_frame: CameraFrame | None = None
         self._calibrator: ChessboardCalibrator | None = None
+        self._calibrators: dict[str, ChessboardCalibrator] = {}
         self._capture_timer = QTimer(self)
         self._capture_timer.setInterval(33)
         self._capture_timer.timeout.connect(self._read_calibration_frame)
@@ -89,16 +90,19 @@ class CalibrationPage(QWidget):
         solve.clicked.connect(self.solve_intrinsics)
         stop = QPushButton("Stop")
         stop.clicked.connect(self.stop_capture)
+        reset = QPushButton("Reset samples")
+        reset.clicked.connect(self.reset_samples)
         controls.addWidget(self.camera_select, 1)
         controls.addWidget(refresh_cameras)
         controls.addWidget(start)
         controls.addWidget(capture)
         controls.addWidget(solve)
         controls.addWidget(stop)
+        controls.addWidget(reset)
         capture_layout.addLayout(controls)
 
         self.capture_preview = QLabel(
-            "Start a camera to view the 9 × 6 inner-corner chessboard."
+            "Start a camera to view the 9 × 6 inner-corner chessboard (24 mm squares)."
         )
         self.capture_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.capture_preview.setMinimumSize(640, 300)
@@ -204,13 +208,17 @@ class CalibrationPage(QWidget):
         import cv2  # type: ignore[import-not-found]
 
         self._cv2 = cv2
-        self._calibrator = ChessboardCalibrator(
-            camera_id,
-            columns=9,
-            rows=6,
-            square_size_m=0.024,
-            minimum_views=8,
-        )
+        calibrator = self._calibrators.get(camera_id)
+        if calibrator is None:
+            calibrator = ChessboardCalibrator(
+                camera_id,
+                columns=9,
+                rows=6,
+                square_size_m=0.024,
+                minimum_views=8,
+            )
+            self._calibrators[camera_id] = calibrator
+        self._calibrator = calibrator
         self._latest_frame = None
         try:
             self._services.camera_manager.start(camera_id)
@@ -265,6 +273,13 @@ class CalibrationPage(QWidget):
             self.capture_status.setText(
                 "Chessboard not detected. Adjust the board angle, distance, or lighting."
             )
+
+    def reset_samples(self) -> None:
+        if self._calibrator is None:
+            self.capture_status.setText("Select and start a camera first.")
+            return
+        self._calibrator.reset()
+        self.capture_status.setText("Chessboard sample collection reset for this camera.")
 
     def solve_intrinsics(self) -> None:
         if self._calibrator is None or self._latest_frame is None:
