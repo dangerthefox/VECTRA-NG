@@ -1,34 +1,89 @@
 # VECTRA-NG
 
-**A modular, multi-camera motion-capture studio for real-time 3D tracking and VR integration.**
+**A modern, camera-first full-body tracking studio for desktop VR.**
 
-VECTRA-NG is a clean-slate successor to VECTRA. It separates camera acquisition, synchronization, calibration, pose estimation, multi-camera fusion, skeletal solving, recording, and output adapters into independently testable subsystems.
+VECTRA-NG is a clean-slate successor to VECTRA. Its product direction is an expanded, Driver4VR-inspired studio: familiar device-to-tracking workflow, with a clearer dashboard, stronger calibration and tracking diagnostics, modular camera sources, and a safety-first output pipeline. It is not a Driver4VR clone.
 
-> Foundation release: this commit establishes the architecture and developer workflow. Hardware capture, calibrated reconstruction, and VR output will arrive in staged milestones.
+## Product scope
 
-## Design goals
-- Windows and Linux first, with macOS compatibility in mind
-- USB, IP, and Android camera sources behind one camera interface
-- Explicit calibration, synchronization, and tracking health
-- No live tracking output until a fresh, valid fused 3D pose exists
-- Optional AI and hardware dependencies; core tests need no camera or GPU
-- VRChat OSC and other integrations isolated behind output adapters
+**In scope**
+- Windows and Linux desktop application, with macOS compatibility considered
+- USB webcams, network/IP cameras, and Android phone cameras
+- Two or more camera support, with synchronization and multi-view 3D reconstruction
+- Marker-assisted room calibration and camera calibration
+- 2D pose estimation, 3D fusion, skeleton solving, filtering, and floor alignment
+- VRChat OSC as the first live output
+- Device diagnostics, session recording, playback, and export
+
+**Out of scope for this camera-first release**
+- IMU-only body tracking
+- Native SlimeVR tracker hardware support
+- SteamVR tracker-driver implementation
+- Treating arbitrary external tracker hardware as a camera input
+
+These may be considered as separate future integrations, but they must not complicate the camera pipeline or delay the camera-first product.
+
+## Studio layout
+
+The desktop application is organized around these workspaces:
+
+1. **Dashboard** — overall readiness, connected device count, camera health, calibration state, tracking quality, and output lock reason.
+2. **Devices** — discovery, pairing, connection, reconnect behavior, and per-device diagnostics.
+3. **Cameras** — camera list, live preview, resolution/FPS/exposure controls, and source status.
+4. **Calibration** — intrinsics, shared-marker extrinsics, room origin, floor plane, quality visualization, and saved calibration profiles.
+5. **Tracking** — detector selection, per-camera observations, fused 3D skeleton, confidence, latency, and filtering controls.
+6. **VR Integration** — VRChat OSC configuration, tracker/joint mapping, output preview, and explicit start/stop controls.
+7. **Recording** — session capture, timeline, playback, and export.
+8. **Settings** — performance, profiles, network, diagnostics, and application preferences.
 
 ## Architecture
+
 ```text
 src/vectra/
-  app/          Application lifecycle and composition
-  cameras/      Camera sources, discovery, synchronization
-  calibration/ Intrinsics, extrinsics, room coordinate system
-  tracking/     2D pose, triangulation, fusion
-  skeleton/     Skeleton model, constraints, IK
-  outputs/      VRChat OSC and future adapters
-  recording/    Takes, playback, export
-  core/         Events, models, state, interfaces
-  ui/           Desktop user interface
+  app/          Startup, dependency wiring, commands, lifecycle
+  core/         Domain models, events, state, interfaces, validity rules
+  devices/      Discovery, registry, pairing, health, reconnect policy
+  cameras/      USB/IP/Android sources, frame transport, timestamps
+  sync/         Clock alignment, frame grouping, freshness checks
+  calibration/  Intrinsics, extrinsics, room frame, floor plane, profiles
+  vision/       Marker detection and pluggable 2D pose detectors
+  tracking/     Correspondence, triangulation, multi-view fusion, filtering
+  skeleton/     Body model, joint constraints, IK, floor alignment
+  outputs/      VRChat OSC and future protocol adapters
+  recording/    Session format, capture, playback, export
+  ui/           Dashboard and studio workspaces; presentation only
 ```
 
-## Quick start
+The UI issues commands and displays application state; it does not own tracking algorithms. Camera and vision dependencies remain optional so core tests can run without cameras or a GPU.
+
+## Runtime pipeline
+
+```text
+USB / IP / Android cameras
+          ↓
+Device registry + timestamped frame ingestion
+          ↓
+Clock alignment + synchronized frame groups
+          ↓
+Per-camera marker and 2D body-pose observations
+          ↓
+Calibration-aware multi-view triangulation
+          ↓
+Confidence fusion + temporal filtering
+          ↓
+Skeleton constraints + IK + floor alignment
+          ↓
+Validated body pose
+       ↙       ↘
+ Recording   VRChat OSC output
+```
+
+## Safety invariant
+
+Detected keypoints are not a valid full-body pose. Live output remains locked until the system has valid room calibration, sufficiently synchronized and fresh observations from the required cameras, a non-empty reconstructed 3D pose, and acceptable pose quality. The output gate is enforced outside the UI and cannot be bypassed by a screen or adapter.
+
+## Development
+
 Python 3.11–3.14.
 
 ```bash
@@ -42,22 +97,6 @@ pytest
 vectra-ng
 ```
 
-Install optional desktop UI: `python -m pip install -e ".[ui]"`.
-Install optional computer-vision stack: `python -m pip install -e ".[vision]"`.
+Install the optional desktop UI with `python -m pip install -e ".[ui]"` and the optional computer-vision stack with `python -m pip install -e ".[vision]"`.
 
-## Core validity invariant
-A detector returning keypoints does not make a pose safe to publish. Live output requires valid room calibration, synchronized observations, a non-empty 3D pose, and positive quality. The output gate enforces this at the adapter boundary.
-
-## Roadmap
-- [x] Clean package layout and typed core contracts
-- [x] Calibration-aware live-output safety gate
-- [x] Unit-test and CI foundation
-- [ ] USB/IP camera capture and device diagnostics
-- [ ] Android phone streaming client
-- [ ] Intrinsic and shared-marker extrinsic calibration
-- [ ] Multi-camera triangulation and pose fusion
-- [ ] Skeleton constraints, IK, and floor alignment
-- [ ] VRChat OSC, then Resonite and SlimeVR adapters
-- [ ] Recording, playback, export, and full studio UI
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for subsystem contracts and [docs/ROADMAP.md](docs/ROADMAP.md) for implementation milestones.
