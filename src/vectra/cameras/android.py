@@ -245,7 +245,7 @@ class AndroidCameraHub:
                 break
             try:
                 client, _address = listener.accept()
-            except socket.timeout:
+            except TimeoutError:
                 continue
             except OSError:
                 break
@@ -353,9 +353,9 @@ class AndroidCameraHub:
         while len(data) < size:
             try:
                 chunk = client.recv(size - len(data))
-            except socket.timeout:
+            except TimeoutError:
                 if self._stop_event.is_set():
-                    raise ConnectionError("Android camera hub is stopping.")
+                    raise ConnectionError("Android camera hub is stopping.") from None
                 continue
             if not chunk:
                 raise ConnectionError("Android camera disconnected during frame.")
