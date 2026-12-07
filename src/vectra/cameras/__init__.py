@@ -1,5 +1,6 @@
 """Camera acquisition contracts and source implementations."""
 
+from vectra.cameras.android import AndroidCameraHub, NetworkCameraSource
 from vectra.cameras.base import (
     CameraDevice,
     CameraError,
@@ -13,6 +14,8 @@ from vectra.cameras.opencv import OpenCVCameraSource, discover_local_cameras
 from vectra.cameras.synchronization import FrameSynchronizer, SynchronizedFrameSet
 
 __all__ = [
+    "AndroidCameraHub",
+    "NetworkCameraSource",
     "CameraDevice",
     "CameraError",
     "CameraFrame",
