@@ -216,6 +216,7 @@ class CalibrationPage(QWidget):
                 rows=6,
                 square_size_m=0.024,
                 minimum_views=8,
+                min_corner_shift_px=6.0,
             )
             self._calibrators[camera_id] = calibrator
         self._calibrator = calibrator
@@ -271,7 +272,7 @@ class CalibrationPage(QWidget):
             )
         else:
             self.capture_status.setText(
-                "Chessboard not detected. Adjust the board angle, distance, or lighting."
+                "Chessboard not detected or view too similar. Change the board angle, distance, or image position."
             )
 
     def reset_samples(self) -> None:
