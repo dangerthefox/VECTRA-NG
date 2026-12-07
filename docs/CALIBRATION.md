@@ -1,8 +1,9 @@
 # Camera calibration workflow
 
 The calibration code is implemented as reusable Python services. The desktop
-wizard is still being built, so this document describes the current API and
-the physical inputs it will use.
+now includes a guided chessboard intrinsics capture page with per-camera sample
+collection and persisted intrinsic drafts. Room-marker placement and guided
+extrinsics capture are still being built.
 
 ## 1. Camera intrinsics
 
