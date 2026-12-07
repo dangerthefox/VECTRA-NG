@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import time
 from typing import Any
 
@@ -47,7 +48,7 @@ class OpenCVCameraSource(CameraSource):
         self._detail = "Opening camera source."
 
         try:
-            import cv2
+            cv2 = importlib.import_module("cv2")
         except ImportError as exc:
             self._status = DeviceStatus.ERROR
             self._detail = "OpenCV is missing. Install VECTRA-NG with the [vision] extra."
