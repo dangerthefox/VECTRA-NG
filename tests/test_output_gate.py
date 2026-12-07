@@ -41,6 +41,7 @@ def test_valid_pose_reaches_adapter():
     LiveOutputGate().publish(pose, output, now_ns=10)
     assert output.received == [pose]
 
+
 def test_stale_pose_is_blocked() -> None:
     pose = Pose3D(
         timestamp_ns=1,
@@ -63,3 +64,15 @@ def test_future_pose_timestamp_is_blocked() -> None:
     )
     with pytest.raises(OutputLockedError, match="future"):
         LiveOutputGate().publish(pose, FakeOutput(), now_ns=1)
+
+
+def test_invalid_pose_timestamp_is_blocked() -> None:
+    pose = Pose3D(
+        timestamp_ns=0,
+        keypoints=(Keypoint3D("hip", Vec3(0, 0, 0), 0.95),),
+        calibration_status=CalibrationStatus.VALID,
+        synchronized=True,
+        quality=0.95,
+    )
+    with pytest.raises(OutputLockedError, match="timestamp is invalid"):
+        LiveOutputGate().publish(pose, FakeOutput(), now_ns=0)
