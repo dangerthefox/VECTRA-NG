@@ -164,16 +164,13 @@ class SkeletonSolver:
         right_shoulder = points.get("right_shoulder")
         left_hip = points.get("left_hip")
         right_hip = points.get("right_hip")
-        if any(
-            point is None
-            for point in (left_shoulder, right_shoulder, left_hip, right_hip)
+        if (
+            left_shoulder is None
+            or right_shoulder is None
+            or left_hip is None
+            or right_hip is None
         ):
             return None
-
-        assert left_shoulder is not None
-        assert right_shoulder is not None
-        assert left_hip is not None
-        assert right_hip is not None
         side = Vec3(
             right_shoulder.position.x - left_shoulder.position.x,
             right_shoulder.position.y - left_shoulder.position.y,
