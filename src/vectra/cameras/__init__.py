@@ -10,6 +10,7 @@ from vectra.cameras.base import (
 )
 from vectra.cameras.manager import CameraManager
 from vectra.cameras.opencv import OpenCVCameraSource, discover_local_cameras
+from vectra.cameras.synchronization import FrameSynchronizer, SynchronizedFrameSet
 
 __all__ = [
     "CameraDevice",
@@ -19,6 +20,8 @@ __all__ = [
     "CameraNotRunningError",
     "CameraSource",
     "CameraUnavailableError",
+    "FrameSynchronizer",
     "OpenCVCameraSource",
+    "SynchronizedFrameSet",
     "discover_local_cameras",
 ]
