@@ -639,7 +639,8 @@ class VectraMainWindow(QMainWindow):
         self._dashboard_detail_labels["Output"].setText(output_detail)
         self.dashboard_status.setText(
             f"Active provider: {self.services.active_provider_id or 'none'} · "
-            f"Android camera hub: {'online' if self.android_hub.is_running else 'offline'}"
+            f"Android camera hub: {'online' if self.android_hub.is_running else 'offline'}\n"
+            f"{self.camera_page._hub_endpoint_text()}"
         )
 
     def _simple_page(
