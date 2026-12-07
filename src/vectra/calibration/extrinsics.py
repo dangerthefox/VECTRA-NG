@@ -99,10 +99,16 @@ def estimate_camera_extrinsics(
     return CameraExtrinsics(
         camera_id=camera_id,
         world_to_camera_rotation=tuple(float(value) for value in rotation.flatten()),
-        world_to_camera_translation_m=tuple(
-            float(value) for value in translation.flatten()
+        world_to_camera_translation_m=(
+            float(translation[0, 0]),
+            float(translation[1, 0]),
+            float(translation[2, 0]),
         ),
-        camera_position_world_m=tuple(float(value) for value in camera_position),
+        camera_position_world_m=(
+            float(camera_position[0]),
+            float(camera_position[1]),
+            float(camera_position[2]),
+        ),
         reprojection_error_px=reprojection_error,
         marker_ids=tuple(sorted(set(marker_ids))),
     )
