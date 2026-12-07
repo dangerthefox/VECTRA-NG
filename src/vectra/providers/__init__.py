@@ -7,9 +7,13 @@ from vectra.providers.base import (
     TrackingProvider,
 )
 from vectra.providers.manager import TrackingManager
+from vectra.providers.native import NativeTrackingEngine, NativeTrackingError, NativeTrackingProvider
 from vectra.providers.registry import ProviderRegistry
 
 __all__ = [
+    "NativeTrackingEngine",
+    "NativeTrackingError",
+    "NativeTrackingProvider",
     "ProviderCapabilities",
     "ProviderRegistry",
     "ProviderState",
