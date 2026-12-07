@@ -12,8 +12,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
-    QMessageBox,
     QPushButton,
+    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -111,8 +111,8 @@ class CameraPage(QWidget):
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setMinimumSize(640, 360)
         self.preview.setSizePolicy(
-            self.preview.sizePolicy().Policy.Expanding,
-            self.preview.sizePolicy().Policy.Expanding,
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Expanding,
         )
         preview_layout.addWidget(self.preview)
         root.addWidget(preview_panel, 1)
@@ -237,7 +237,12 @@ class SkeletonView(QWidget):
         )
         painter.setPen(QPen(QColor("#31516a"), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         for start, end in bones:
-            painter.drawLine(*points[start], *points[end])
+            painter.drawLine(
+                int(points[start][0]),
+                int(points[start][1]),
+                int(points[end][0]),
+                int(points[end][1]),
+            )
         painter.setPen(Qt.PenStyle.NoPen)
         for point in points.values():
             painter.setBrush(QColor("#46bce8"))
