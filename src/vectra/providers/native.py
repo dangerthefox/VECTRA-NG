@@ -85,6 +85,15 @@ class NativeTrackingEngine:
         with self._state_lock:
             if self._running:
                 return
+        prepare_detector = getattr(self._detector, "prepare", None)
+        if callable(prepare_detector):
+            try:
+                prepare_detector()
+            except Exception as exc:
+                raise NativeTrackingError(
+                    f"Could not initialize the pose detector: {exc}"
+                ) from exc
+
         camera_ids = self._cameras.camera_ids
         if len(camera_ids) < 2:
             raise NativeTrackingError("Native tracking requires at least two registered cameras.")
