@@ -1,5 +1,10 @@
 """Native tracking and multi-camera reconstruction."""
 
+from vectra.tracking.pose_detection import (
+    DetectedPerson,
+    PoseModelUnavailableError,
+    YoloPoseDetector,
+)
 from vectra.tracking.triangulation import (
     ImageKeypointObservation,
     TriangulatedKeypoint,
@@ -8,6 +13,9 @@ from vectra.tracking.triangulation import (
 )
 
 __all__ = [
+    "DetectedPerson",
+    "PoseModelUnavailableError",
+    "YoloPoseDetector",
     "ImageKeypointObservation",
     "TriangulatedKeypoint",
     "TriangulationError",
