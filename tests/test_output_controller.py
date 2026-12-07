@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from vectra.core.models import CalibrationStatus, Keypoint3D, Pose3D, Vec3
 from vectra.core.output_gate import LiveOutputGate
 from vectra.outputs.controller import LiveOutputController, OutputControllerError
@@ -66,9 +68,5 @@ def test_live_output_controller_requires_running_provider() -> None:
         FakeOutput(),
     )
 
-    try:
+    with pytest.raises(OutputControllerError, match="must be running"):
         controller.start()
-    except OutputControllerError as exc:
-        assert "must be running" in str(exc)
-    else:
-        raise AssertionError("Expected output start to be rejected.")
