@@ -5,6 +5,8 @@ from typing import Any
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
+from vectra.cameras import CameraManager, OpenCVCameraSource, discover_local_cameras
+from vectra.cameras.base import CameraUnavailableError
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -74,36 +76,39 @@ def heading(title: str, subtitle: str) -> QVBoxLayout:
 
 
 class CameraPage(QWidget):
-    """Basic local-camera discovery and live preview; vision remains optional."""
+    """Local camera discovery and preview through the shared camera manager."""
 
     def __init__(self) -> None:
         super().__init__()
-        self._capture: Any = None
+        self._manager = CameraManager()
+        self._active_camera_id: str | None = None
         self._cv2: Any = None
-        self._build_ui()
         self._timer = QTimer(self)
         self._timer.setInterval(33)
         self._timer.timeout.connect(self._read_frame)
+        self._build_ui()
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(26, 22, 26, 22)
         root.setSpacing(16)
-        root.addLayout(heading("Cameras", "Discover local cameras and inspect their live feeds."))
+        root.addLayout(
+            heading("Cameras", "Discover local cameras and inspect their live feeds.")
+        )
         controls = QHBoxLayout()
         self.camera_select = QComboBox()
-        self.camera_select.addItem("Select a camera")
-        self.scan_button = QPushButton("Scan cameras")
-        self.scan_button.clicked.connect(self.scan_cameras)
-        self.start_button = QPushButton("Start preview")
-        self.start_button.setObjectName("primary")
-        self.start_button.clicked.connect(self.start_preview)
-        self.stop_button = QPushButton("Stop")
-        self.stop_button.clicked.connect(self.stop_preview)
+        self.camera_select.addItem("Select a camera", None)
+        scan = QPushButton("Scan cameras")
+        scan.clicked.connect(self.scan_cameras)
+        start = QPushButton("Start preview")
+        start.setObjectName("primary")
+        start.clicked.connect(self.start_preview)
+        stop = QPushButton("Stop")
+        stop.clicked.connect(self.stop_preview)
         controls.addWidget(self.camera_select, 1)
-        controls.addWidget(self.scan_button)
-        controls.addWidget(self.start_button)
-        controls.addWidget(self.stop_button)
+        controls.addWidget(scan)
+        controls.addWidget(start)
+        controls.addWidget(stop)
         root.addLayout(controls)
 
         preview_panel = panel()
@@ -125,55 +130,50 @@ class CameraPage(QWidget):
     def scan_cameras(self) -> None:
         if importlib.util.find_spec("cv2") is None:
             self.camera_status.setText(
-                "OpenCV is not installed. Install camera support with: "
-                "python -m pip install -e ".[vision]""
+                'OpenCV is not installed. Run: python -m pip install -e ".[vision]"'
             )
             return
+
+        self.stop_preview()
+        for health in self._manager.health():
+            self._manager.unregister(health.camera_id)
+        devices = discover_local_cameras()
+        for device in devices:
+            self._manager.register(OpenCVCameraSource(device))
+        self.camera_select.clear()
+        self.camera_select.addItem("Select a camera", None)
+        for device in devices:
+            self.camera_select.addItem(device.name, device.device_id)
         import cv2  # type: ignore[import-not-found]
 
         self._cv2 = cv2
-        self.stop_preview()
-        self.camera_select.clear()
-        self.camera_select.addItem("Select a camera", None)
-        found = 0
-        for index in range(10):
-            capture = cv2.VideoCapture(index, cv2.CAP_DSHOW)
-            if capture.isOpened():
-                self.camera_select.addItem(f"Camera {index}", index)
-                found += 1
-            capture.release()
         self.camera_status.setText(
-            f"Found {found} camera(s)." if found else "No local cameras found."
+            f"Found {len(devices)} local camera(s)."
+            if devices
+            else "No local cameras found."
         )
 
     def start_preview(self) -> None:
-        index = self.camera_select.currentData()
-        if index is None:
+        camera_id = self.camera_select.currentData()
+        if not isinstance(camera_id, str) or not camera_id:
             self.camera_status.setText("Select a camera first.")
             return
-        if importlib.util.find_spec("cv2") is None:
-            self.camera_status.setText("OpenCV is required for camera preview.")
+        try:
+            self._manager.start(camera_id)
+        except CameraUnavailableError as exc:
+            self.camera_status.setText(str(exc))
             return
-        import cv2  # type: ignore[import-not-found]
-
-        self.stop_preview()
-        self._cv2 = cv2
-        self._capture = cv2.VideoCapture(int(index), cv2.CAP_DSHOW)
-        if not self._capture.isOpened():
-            self.stop_preview()
-            self.camera_status.setText(f"Could not open camera {index}.")
-            return
+        self._active_camera_id = camera_id
         self._timer.start()
-        self.camera_status.setText(f"Previewing camera {index}")
+        self.camera_status.setText(f"Previewing {camera_id}")
 
     def _read_frame(self) -> None:
-        if self._capture is None or self._cv2 is None:
+        if self._active_camera_id is None or self._cv2 is None:
             return
-        ok, frame = self._capture.read()
-        if not ok:
-            self.camera_status.setText("Camera connected, but no frame was received.")
+        frame = self._manager.read(self._active_camera_id)
+        if frame is None:
             return
-        rgb = self._cv2.cvtColor(frame, self._cv2.COLOR_BGR2RGB)
+        rgb = self._cv2.cvtColor(frame.image, self._cv2.COLOR_BGR2RGB)
         height, width, channels = rgb.shape
         image = QImage(
             rgb.data, width, height, channels * width, QImage.Format.Format_RGB888
@@ -187,14 +187,15 @@ class CameraPage(QWidget):
 
     def stop_preview(self) -> None:
         self._timer.stop()
-        if self._capture is not None:
-            self._capture.release()
-            self._capture = None
+        if self._active_camera_id is not None:
+            self._manager.stop(self._active_camera_id)
+            self._active_camera_id = None
         self.preview.clear()
         self.preview.setText("Camera preview stopped")
-        
+
     def closeEvent(self, event: Any) -> None:
         self.stop_preview()
+        self._manager.stop_all()
         super().closeEvent(event)
 
 
