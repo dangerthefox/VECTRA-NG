@@ -48,8 +48,9 @@ Intrinsics + known room-marker coordinates
    ↓ camera-to-room extrinsics
 Multi-view triangulation + reprojection validation
    ↓ fused Pose3D
-Skeleton constraints / IK / temporal filtering
+Time-aware joint smoothing + tracker anchor/orientation estimates
    ↓ validated body pose
+Anatomical constraints / avatar IK (next stage)
 Recording ─────────────── Output adapters
 ```
 
