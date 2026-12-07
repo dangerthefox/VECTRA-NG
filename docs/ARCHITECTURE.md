@@ -48,6 +48,7 @@ Intrinsics + known room-marker coordinates
    ↓ camera-to-room extrinsics
 Multi-view triangulation + reprojection validation
    ↓ fused Pose3D
+Headset 4x4 marker pose estimation + multi-camera head fusion
 Time-aware joint smoothing + tracker anchor/orientation estimates
    ↓ validated body pose
 Anatomical constraints / avatar IK (next stage)
