@@ -19,8 +19,7 @@ def main() -> int:
         from PySide6.QtWidgets import QApplication
     except ImportError:
         print(
-            "VECTRA-NG desktop UI is not installed. Run "
-            'Run: python -m pip install -e ".[ui]"',
+            'VECTRA-NG desktop UI is not installed. Run: python -m pip install -e ".[ui]"',
             file=sys.stderr,
         )
         return 2
