@@ -225,17 +225,17 @@ class ProvidersPage(QWidget):
         self.refresh_status()
 
     def refresh_status(self) -> None:
-        if self._operation_result is not None:
-            self.status_label.setText(self._operation_result)
-            self._operation_result = None
         lines = [f"Active provider: {self._services.active_provider_id or 'none'}"]
+        if self._operation_thread is not None and self._operation_thread.is_alive():
+            lines.append("VECTRA Native startup is in progress…")
+        if self._operation_result is not None:
+            lines.append(self._operation_result)
+            self._operation_result = None
         statuses = self._services.provider_statuses()
         if self._services.native_provider is None:
             lines.append("VECTRA Native: not configured")
         for provider_id, status in sorted(statuses.items()):
-            lines.append(
-                f"{provider_id}: {status.state.value} · {status.detail}"
-            )
+            lines.append(f"{provider_id}: {status.state.value} · {status.detail}")
         self.status_label.setText("\n".join(lines))
 
 
