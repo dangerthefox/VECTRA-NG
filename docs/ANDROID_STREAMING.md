@@ -110,3 +110,45 @@ dropped to prioritize low latency. The health snapshot includes device status,
 reported FPS, and queue-drop counts. Capture timestamps remain in the phone's clock
 domain; clock synchronization and cross-camera timestamp alignment are a later
 calibration/synchronization milestone.
+
+## Android sender implementation
+
+A reusable Android Kotlin sender is included at
+`android/app/src/main/java/com/vectra/ng/streaming/VectraStreamClient.kt`.
+It uses Android's built-in `org.json`, `Socket`, `DatagramSocket`, and
+`SystemClock` APIs; it does not require a third-party networking library.
+
+Add this permission to the app manifest:
+
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
+```
+
+Example integration from a background executor or camera worker:
+
+```kotlin
+val sender = VectraStreamClient(
+    host = "192.168.40.148", // Windows PC's Wi-Fi/LAN IPv4 address
+    deviceId = "phone_left"
+)
+try {
+    sender.connect()
+    sender.sendTelemetry(state = "streaming", fps = 30.0)
+    // For each JPEG produced by CameraX or another camera pipeline:
+    sender.sendJpeg(jpegBytes, width = 1280, height = 720)
+} finally {
+    sender.close()
+}
+```
+
+Network calls must run off the Android UI thread. Reconnect by calling
+`connect()` again after a failed TCP write; the caller should use a bounded
+retry/backoff policy and continue sending UDP status when possible. The sample
+sender intentionally accepts JPEG bytes from the camera pipeline instead of
+owning CameraX lifecycle, so it can be integrated into an existing Android
+camera app without forcing a particular preview/capture implementation.
+
+For Windows, find the PC's LAN IPv4 address with `ipconfig`. Both phone and PC
+must be on the same reachable network. Permit inbound TCP 8765 and UDP 5005
+through Windows Defender Firewall for Private networks. The receiver has no
+authentication or encryption in this development milestone; use a trusted LAN.
