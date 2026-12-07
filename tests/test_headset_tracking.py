@@ -38,7 +38,9 @@ class FakeCV2:
         camera_matrix: Any,
         distortion: Any,
     ) -> tuple[Any, None]:
-        return np.zeros((4, 1, 2)), None
+        return np.array(
+            [[[10.0, 10.0]], [[20.0, 10.0]], [[20.0, 20.0]], [[10.0, 20.0]]]
+        ), None
 
     def Rodrigues(self, rotation_vector: Any) -> tuple[Any, None]:
         return np.eye(3), None
