@@ -1,8 +1,6 @@
 import pytest
 
-from vectra.core.models import (
-    CalibrationStatus, Keypoint3D, Pose3D, Vec3,
-)
+from vectra.core.models import CalibrationStatus, Keypoint3D, Pose3D, Vec3
 from vectra.core.output_gate import LiveOutputGate, OutputLockedError
 
 
