@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 from threading import Thread
+from typing import Any
 
 from PySide6.QtCore import QPointF, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -15,11 +17,15 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QSpinBox,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
 from vectra.app.services import AppServiceError, AppServices
+from vectra.calibration import ChessboardCalibrator
+from vectra.cameras import OpenCVCameraSource, discover_local_cameras
+from vectra.cameras.base import CameraError, CameraFrame, CameraUnavailableError
 from vectra.core.models import Pose3D
 
 
@@ -41,24 +47,85 @@ def _heading(title: str, description: str) -> QVBoxLayout:
 
 
 class CalibrationPage(QWidget):
+    """Guided chessboard intrinsics capture plus calibration profile management."""
+
     def __init__(self, services: AppServices) -> None:
         super().__init__()
         self._services = services
+        self._cv2: Any = None
+        self._active_camera_id: str | None = None
+        self._latest_frame: CameraFrame | None = None
+        self._calibrator: ChessboardCalibrator | None = None
+        self._capture_timer = QTimer(self)
+        self._capture_timer.setInterval(33)
+        self._capture_timer.timeout.connect(self._read_calibration_frame)
+        self._camera_refresh_timer = QTimer(self)
+        self._camera_refresh_timer.setInterval(1000)
+        self._camera_refresh_timer.timeout.connect(self.refresh_cameras)
+
         root = QVBoxLayout(self)
         root.setContentsMargins(26, 22, 26, 22)
         root.setSpacing(16)
         root.addLayout(
             _heading(
                 "Room calibration",
-                "Load a saved multi-camera calibration profile before enabling tracking.",
+                "Capture camera intrinsics, then load a room profile with solved marker extrinsics.",
             )
         )
 
-        card = _panel()
-        layout = QVBoxLayout(card)
+        capture_card = _panel()
+        capture_layout = QVBoxLayout(capture_card)
+        capture_layout.addWidget(QLabel("1 · CAMERA INTRINSICS"))
+        controls = QHBoxLayout()
+        self.camera_select = QComboBox()
+        refresh_cameras = QPushButton("Refresh cameras")
+        refresh_cameras.clicked.connect(self.refresh_cameras)
+        start = QPushButton("Start capture")
+        start.setObjectName("primary")
+        start.clicked.connect(self.start_capture)
+        capture = QPushButton("Capture view")
+        capture.clicked.connect(self.capture_view)
+        solve = QPushButton("Solve intrinsics")
+        solve.clicked.connect(self.solve_intrinsics)
+        stop = QPushButton("Stop")
+        stop.clicked.connect(self.stop_capture)
+        controls.addWidget(self.camera_select, 1)
+        controls.addWidget(refresh_cameras)
+        controls.addWidget(start)
+        controls.addWidget(capture)
+        controls.addWidget(solve)
+        controls.addWidget(stop)
+        capture_layout.addLayout(controls)
+
+        self.capture_preview = QLabel(
+            "Start a camera to view the 9 × 6 inner-corner chessboard."
+        )
+        self.capture_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.capture_preview.setMinimumSize(640, 300)
+        self.capture_preview.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Expanding,
+        )
+        self.capture_preview.setObjectName("preview")
+        capture_layout.addWidget(self.capture_preview)
+        self.capture_status = QLabel(
+            "Collect at least 8 varied chessboard views for each camera."
+        )
+        self.capture_status.setObjectName("muted")
+        self.capture_status.setWordWrap(True)
+        capture_layout.addWidget(self.capture_status)
+        self.draft_status = QLabel()
+        self.draft_status.setObjectName("muted")
+        self.draft_status.setWordWrap(True)
+        capture_layout.addWidget(self.draft_status)
+        root.addWidget(capture_card)
+
+        profile_card = _panel()
+        profile_layout = QVBoxLayout(profile_card)
+        profile_layout.addWidget(QLabel("2 · ROOM PROFILE"))
         row = QHBoxLayout()
         self.profile_select = QComboBox()
-        refresh = QPushButton("Refresh")
+        refresh = QPushButton("Refresh profiles")
         refresh.clicked.connect(self.refresh_profiles)
         load = QPushButton("Load profile")
         load.setObjectName("primary")
@@ -69,29 +136,154 @@ class CalibrationPage(QWidget):
         row.addWidget(refresh)
         row.addWidget(load)
         row.addWidget(import_button)
-        layout.addLayout(row)
+        profile_layout.addLayout(row)
         self.profile_status = QLabel("No calibration profile loaded.")
         self.profile_status.setObjectName("muted")
         self.profile_status.setWordWrap(True)
-        layout.addWidget(self.profile_status)
-        root.addWidget(card)
+        profile_layout.addWidget(self.profile_status)
+        root.addWidget(profile_card)
 
         instructions = _panel()
         info = QVBoxLayout(instructions)
-        info.addWidget(QLabel("CALIBRATION REQUIREMENTS"))
+        info.addWidget(QLabel("ROOM EXTRINSICS"))
         details = QLabel(
-            "1. Calibrate each camera's intrinsics with at least 8 chessboard views.\n"
-            "2. Define the known 3D corners of fixed room ArUco markers.\n"
-            "3. Solve camera-to-room extrinsics for at least two cameras.\n"
-            "4. Save the profile under the VECTRA calibration directory.\n\n"
-            "The calibration solvers and JSON profile storage are implemented. "
-            "The guided capture and marker-placement editor are still being built."
+            "After intrinsics are solved, define the measured 3D corners of fixed "
+            "room ArUco markers and solve each camera's room pose. A valid profile "
+            "needs at least two cameras with both intrinsics and extrinsics. "
+            "The marker-placement editor and guided extrinsics capture are the next "
+            "calibration milestone; live output remains locked until a valid profile is loaded."
         )
         details.setWordWrap(True)
         info.addWidget(details)
         root.addWidget(instructions)
         root.addStretch(1)
+
+        self.refresh_cameras()
         self.refresh_profiles()
+        self._refresh_draft_status()
+        self._camera_refresh_timer.start()
+
+    def refresh_cameras(self) -> None:
+        if importlib.util.find_spec("cv2") is not None:
+            registered = set(self._services.camera_manager.camera_ids)
+            for device in discover_local_cameras():
+                if device.device_id not in registered:
+                    self._services.camera_manager.register(OpenCVCameraSource(device))
+        selected = self.camera_select.currentData()
+        self.camera_select.blockSignals(True)
+        self.camera_select.clear()
+        self.camera_select.addItem("Select a camera", None)
+        for device in self._services.camera_manager.devices:
+            self.camera_select.addItem(
+                f"{device.name} · {device.backend}",
+                device.device_id,
+            )
+        index = self.camera_select.findData(selected)
+        if index >= 0:
+            self.camera_select.setCurrentIndex(index)
+        self.camera_select.blockSignals(False)
+
+    def start_capture(self) -> None:
+        if self._services.active_provider_id is not None:
+            self.capture_status.setText(
+                "Stop the active tracking provider before starting calibration capture."
+            )
+            return
+        camera_id = self.camera_select.currentData()
+        if not isinstance(camera_id, str) or not camera_id:
+            self.capture_status.setText("Select a camera first.")
+            return
+        if importlib.util.find_spec("cv2") is None:
+            self.capture_status.setText(
+                'OpenCV is required. Run: python -m pip install -e ".[vision]"'
+            )
+            return
+        import cv2  # type: ignore[import-not-found]
+
+        self._cv2 = cv2
+        self._calibrator = ChessboardCalibrator(
+            camera_id,
+            columns=9,
+            rows=6,
+            square_size_m=0.024,
+            minimum_views=8,
+        )
+        self._latest_frame = None
+        try:
+            self._services.camera_manager.start(camera_id)
+        except (CameraUnavailableError, KeyError) as exc:
+            self.capture_status.setText(f"Could not start camera: {exc}")
+            return
+        self._active_camera_id = camera_id
+        self._capture_timer.start()
+        self.capture_status.setText(
+            "Move the checkerboard through different distances, tilts, and image positions."
+        )
+
+    def _read_calibration_frame(self) -> None:
+        if self._active_camera_id is None or self._cv2 is None:
+            return
+        try:
+            frame = self._services.camera_manager.read(self._active_camera_id)
+        except (CameraError, KeyError) as exc:
+            self.capture_status.setText(f"Camera disconnected: {exc}")
+            self.stop_capture()
+            return
+        if frame is None:
+            return
+        self._latest_frame = frame
+        rgb = self._cv2.cvtColor(frame.image, self._cv2.COLOR_BGR2RGB)
+        height, width, channels = rgb.shape
+        image = QImage(
+            rgb.data, width, height, channels * width, QImage.Format.Format_RGB888
+        ).copy()
+        self.capture_preview.setPixmap(
+            QPixmap.fromImage(image).scaled(
+                self.capture_preview.size(),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        )
+
+    def capture_view(self) -> None:
+        if self._calibrator is None or self._latest_frame is None:
+            self.capture_status.setText("Start a camera before capturing calibration views.")
+            return
+        accepted = self._calibrator.add_frame(self._latest_frame.image)
+        if accepted:
+            self.capture_status.setText(
+                f"Accepted chessboard view {self._calibrator.sample_count}/8."
+            )
+        else:
+            self.capture_status.setText(
+                "Chessboard not detected. Adjust the board angle, distance, or lighting."
+            )
+
+    def solve_intrinsics(self) -> None:
+        if self._calibrator is None or self._latest_frame is None:
+            self.capture_status.setText("Start capture and collect chessboard views first.")
+            return
+        height, width = self._latest_frame.image.shape[:2]
+        try:
+            intrinsics = self._calibrator.calibrate(width, height)
+            self._services.save_intrinsics_draft(intrinsics)
+        except Exception as exc:
+            self.capture_status.setText(f"Intrinsic calibration failed: {exc}")
+            return
+        self.capture_status.setText(
+            f"Solved {intrinsics.camera_id} · RMS reprojection error "
+            f"{intrinsics.reprojection_error_px:.3f} px."
+        )
+        self._refresh_draft_status()
+
+    def stop_capture(self) -> None:
+        self._capture_timer.stop()
+        if self._active_camera_id is not None:
+            try:
+                self._services.camera_manager.stop(self._active_camera_id)
+            except KeyError:
+                pass
+            self._active_camera_id = None
 
     def refresh_profiles(self) -> None:
         selected = self.profile_select.currentData()
@@ -103,8 +295,7 @@ class CalibrationPage(QWidget):
             self.profile_select.setCurrentIndex(index)
         if self.profile_select.count() == 0:
             self.profile_status.setText(
-                "No saved profiles found. Use the calibration API to create one; "
-                "the guided wizard is not connected yet."
+                "No saved profiles found. Import a complete profile after solving room extrinsics."
             )
 
     def import_profile(self) -> None:
@@ -146,6 +337,21 @@ class CalibrationPage(QWidget):
             f"Loaded {profile.profile_id} · "
             f"{len(profile.calibrated_camera_ids)} calibrated cameras: {cameras}"
         )
+
+    def _refresh_draft_status(self) -> None:
+        if not self._services.intrinsics_drafts:
+            self.draft_status.setText("No intrinsic drafts saved yet.")
+            return
+        lines = [
+            f"{camera_id}: RMS {result.reprojection_error_px:.3f} px"
+            for camera_id, result in sorted(self._services.intrinsics_drafts.items())
+        ]
+        self.draft_status.setText("Saved camera intrinsics\n" + "\n".join(lines))
+
+    def closeEvent(self, event: Any) -> None:
+        self.stop_capture()
+        self._camera_refresh_timer.stop()
+        super().closeEvent(event)
 
 
 class ProvidersPage(QWidget):
