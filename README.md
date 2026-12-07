@@ -2,9 +2,9 @@
 
 **A modular, multi-camera motion-capture studio for real-time 3D tracking and VR integration.**
 
-VECTRA-NG is a clean-slate successor to VECTRA. It separates camera acquisition, synchronization, calibration, pose estimation, multi-camera fusion, skeletal solving, recording, and output adapters into independently testable subsystems.
+VECTRA-NG separates camera acquisition, synchronization, calibration, pose estimation, multi-camera fusion, skeletal solving, recording, and output adapters into independently testable subsystems.
 
-> Foundation release: this commit establishes the architecture and developer workflow. Hardware capture, calibrated reconstruction, and VR output will arrive in staged milestones.
+> Current milestone: desktop studio shell, local camera discovery/preview, provider foundation, and live-output safety gate. Calibrated reconstruction and live VR tracking are not yet implemented.
 
 ## Design goals
 - Windows and Linux first, with macOS compatibility in mind
@@ -27,32 +27,25 @@ src/vectra/
   outputs/      VRChat OSC and future adapters
   recording/    Takes, playback, export
   core/         Events, models, state, interfaces
-  ui/           Desktop user interface
+  ui/           PySide6 desktop studio
 ```
 
-### Driver4VR integration status
-
-The first Driver4VR milestone detects the installation, reports process status,
-and supports opt-in launch management. VECTRA does not yet ingest Driver4VR
-poses; a supported pose-data transport must be verified before claiming live
-hybrid fusion. See [docs/DRIVER4VR_INTEGRATION.md](docs/DRIVER4VR_INTEGRATION.md).
-
-## Quick start
-Python 3.11–3.14.
-
-```bash
-python -m venv .venv
-# Linux/macOS
-source .venv/bin/activate
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
-pytest
+## Install and launch (Windows PowerShell)
+```powershell
+python -m pip install -e ".[ui,dev]"
+python -m pip install -e ".[vision]"  # enables local camera preview
 vectra-ng
+# equivalent:
+python -m vectra.app
 ```
 
-Install optional desktop UI: `python -m pip install -e ".[ui]"`.
-Install optional computer-vision stack: `python -m pip install -e ".[vision]"`.
+The `vectra` command is also installed as an alias by the editable package install. If Windows resolves an older unrelated `vectra.exe`, use `vectra-ng` or reinstall the project with `python -m pip install -e .`.
+
+## Desktop UI
+The desktop shell includes Dashboard, Cameras, Calibration, Tracking, Trackers, Providers, Output, and Settings pages. The Cameras page can scan local camera indices and show a live preview when OpenCV is installed. Android/IP camera streaming, room calibration solving, live pose estimation, 3D fusion, and VR output remain staged engine work; the UI labels these as pending rather than simulating live data.
+
+## Driver4VR integration status
+The Driver4VR adapter detects the installation, reports process status, and supports opt-in launch management. VECTRA does not yet ingest Driver4VR poses; a supported pose-data transport must be verified before claiming live hybrid fusion. See [docs/DRIVER4VR_INTEGRATION.md](docs/DRIVER4VR_INTEGRATION.md).
 
 ## Core validity invariant
 A detector returning keypoints does not make a pose safe to publish. Live output requires valid room calibration, synchronized observations, a non-empty 3D pose, and positive quality. The output gate enforces this at the adapter boundary.
@@ -61,9 +54,11 @@ A detector returning keypoints does not make a pose safe to publish. Live output
 - [x] Clean package layout and typed core contracts
 - [x] Calibration-aware live-output safety gate
 - [x] Unit-test and CI foundation
-- [x] Hybrid provider contracts, registry, manager, and Driver4VR lifecycle adapter
+- [x] Hybrid provider contracts and Driver4VR lifecycle adapter
+- [x] Initial desktop studio shell and local camera preview
+- [ ] Android/IP camera ingestion and multi-camera synchronization
+- [ ] Intrinsic/extrinsic room calibration solver
+- [ ] Native 2D body/marker detection and 3D pose fusion
+- [ ] Skeleton solving, tracker mapping, and recording
+- [ ] VRChat OSC and SteamVR output
 - [ ] Verify and implement a supported Driver4VR pose-data bridge
-- [ ] Native multi-camera capture, calibration, and tracking
-- [ ] VRChat OSC, SteamVR output, recording, and full studio UI
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/DRIVER4VR_INTEGRATION.md](docs/DRIVER4VR_INTEGRATION.md).
