@@ -1,5 +1,6 @@
 """Native tracking and multi-camera reconstruction."""
 
+from vectra.tracking.fusion import PoseFusionEngine, PoseFusionError
 from vectra.tracking.pose_detection import (
     DetectedPerson,
     PoseModelUnavailableError,
@@ -13,6 +14,8 @@ from vectra.tracking.triangulation import (
 )
 
 __all__ = [
+    "PoseFusionEngine",
+    "PoseFusionError",
     "DetectedPerson",
     "PoseModelUnavailableError",
     "YoloPoseDetector",
