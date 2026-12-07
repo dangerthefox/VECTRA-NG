@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from typing import cast
 
 
 def main() -> int:
@@ -31,7 +32,7 @@ def main() -> int:
     app.setOrganizationName("VECTRA")
     window = VectraMainWindow()
     window.show()
-    return app.exec()
+    return cast(int, app.exec())
 
 
 if __name__ == "__main__":
