@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import Qt, QTimer
@@ -96,10 +97,12 @@ class CameraPage(QWidget):
         self,
         camera_manager: CameraManager,
         android_hub: AndroidCameraHub,
+        is_tracking_active: Callable[[], bool] | None = None,
     ) -> None:
         super().__init__()
         self._manager = camera_manager
         self._android_hub = android_hub
+        self._is_tracking_active = is_tracking_active or (lambda: False)
         self._active_camera_ids: list[str] = []
         self._preview_labels: dict[str, QLabel] = {}
         self._preview_tiles: dict[str, QFrame] = {}
@@ -208,6 +211,11 @@ class CameraPage(QWidget):
             self._start_camera(camera_id)
 
     def _start_camera(self, camera_id: str) -> None:
+        if self._is_tracking_active():
+            self.camera_status.setText(
+                "Stop the active tracking provider before opening manual camera previews."
+            )
+            return
         if camera_id in self._active_camera_ids:
             return
         if self._cv2 is None:
@@ -377,7 +385,11 @@ class VectraMainWindow(QMainWindow):
         self.camera_manager = self.services.camera_manager
         self.android_hub = self.services.android_hub
         self.android_hub_error = self.services.android_hub_error
-        self.camera_page = CameraPage(self.camera_manager, self.android_hub)
+        self.camera_page = CameraPage(
+            self.camera_manager,
+            self.android_hub,
+            lambda: self.services.active_provider_id is not None,
+        )
         self._build_shell()
         self.navigate(0)
 
