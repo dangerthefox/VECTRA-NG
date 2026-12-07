@@ -78,9 +78,7 @@ class VRChatOSCOutput:
             raise ValueError("OSC host cannot be empty.")
         if not 1 <= port <= 65535:
             raise ValueError("OSC port must be between 1 and 65535.")
-        if not enabled_tracker_ids or any(
-            tracker_id not in range(1, 9) for tracker_id in enabled_tracker_ids
-        ):
+        if any(tracker_id not in range(1, 9) for tracker_id in enabled_tracker_ids):
             raise ValueError("Enabled tracker IDs must be selected from 1 through 8.")
         if len(set(enabled_tracker_ids)) != len(enabled_tracker_ids):
             raise ValueError("Enabled tracker IDs must be unique.")
