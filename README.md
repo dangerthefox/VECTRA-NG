@@ -99,5 +99,11 @@ supports opt-in launch management. VECTRA does not yet ingest Driver4VR poses;
 a supported pose-data transport must be verified before claiming live hybrid
 fusion. See [docs/DRIVER4VR_INTEGRATION.md](docs/DRIVER4VR_INTEGRATION.md).
 
+## Development credits and AI disclosure
+
+VECTRA-NG's software implementation is being developed with **OpenAI ChatGPT (GPT-6) as an AI coding contributor**. ChatGPT has generated and revised substantial portions of the application code, provider integrations, camera and tracking components, tests, documentation, and project website through the development process.
+
+The human project maintainer directs the product vision, requirements, architecture decisions, hardware choices, testing, and acceptance of changes. AI-generated code is reviewed and tested as part of the project workflow; this disclosure does not imply that every feature is complete or independently verified. See [docs/AI_CONTRIBUTIONS.md](docs/AI_CONTRIBUTIONS.md) for details.
+
 ## Roadmap
 See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed completed and pending milestones.
