@@ -66,6 +66,10 @@ class YoloPoseDetector:
         self._model = YOLO(str(self.model_path))
         return self._model
 
+    def prepare(self) -> None:
+        """Load and validate the configured model before starting a tracking session."""
+        self._get_model()
+
     @staticmethod
     def _as_list(value: Any) -> Any:
         if hasattr(value, "cpu"):
