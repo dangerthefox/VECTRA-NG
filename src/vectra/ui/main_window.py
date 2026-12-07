@@ -1,0 +1,477 @@
+from __future__ import annotations
+
+import importlib.util
+from typing import Any
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+APP_STYLE = """
+QMainWindow, QWidget#root { background: #0b0e14; color: #e8edf5; }
+QWidget { color: #e8edf5; font-family: Segoe UI, sans-serif; font-size: 10pt; }
+QFrame#sidebar { background: #10151f; border-right: 1px solid #202938; }
+QFrame#topbar, QFrame#panel { background: #121925; border: 1px solid #202c3d; border-radius: 12px; }
+QLabel#brand { color: #f4f7fb; font-size: 17pt; font-weight: 700; letter-spacing: 2px; }
+QLabel#muted { color: #8795a9; }
+QLabel#pageTitle { font-size: 21pt; font-weight: 650; color: #f5f7fb; }
+QLabel#metric { font-size: 23pt; font-weight: 700; color: #f4f7fb; }
+QLabel#eyebrow { color: #8494aa; font-size: 8pt; font-weight: 700; letter-spacing: 1px; }
+QPushButton { background: #192333; border: 1px solid #2a384d; border-radius: 8px;
+ padding: 9px 13px; color: #dce6f4; text-align: left; }
+QPushButton:hover { background: #223148; border-color: #3b587c; }
+QPushButton:checked { background: #183b52; border: 1px solid #2c8cb8; color: #7bd5ff; }
+QPushButton#primary { background: #087eaa; border: 1px solid #159bc9; color: white; font-weight: 650; }
+QPushButton#primary:hover { background: #0b91c2; }
+QComboBox { background: #192333; border: 1px solid #2a384d; border-radius: 7px; padding: 8px; }
+QComboBox QAbstractItemView { background: #192333; selection-background-color: #15506a; }
+QLabel#preview { background: #070a0f; border: 1px dashed #34445b; border-radius: 10px; color: #718198; }
+QFrame#statusDot { background: #d89a36; border-radius: 5px; }
+"""
+
+NAV_ITEMS = (
+    ("Dashboard", "Overview"),
+    ("Cameras", "Camera sources"),
+    ("Calibration", "Room setup"),
+    ("Tracking", "3D tracking"),
+    ("Trackers", "Tracker layout"),
+    ("Providers", "Tracking engines"),
+    ("Output", "VR integrations"),
+    ("Settings", "Preferences"),
+)
+
+
+def panel() -> QFrame:
+    frame = QFrame()
+    frame.setObjectName("panel")
+    frame.setFrameShape(QFrame.Shape.NoFrame)
+    return frame
+
+
+def heading(title: str, subtitle: str) -> QVBoxLayout:
+    layout = QVBoxLayout()
+    title_label = QLabel(title)
+    title_label.setObjectName("pageTitle")
+    subtitle_label = QLabel(subtitle)
+    subtitle_label.setObjectName("muted")
+    layout.addWidget(title_label)
+    layout.addWidget(subtitle_label)
+    return layout
+
+
+class CameraPage(QWidget):
+    """Basic local-camera discovery and live preview; vision remains optional."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._capture: Any = None
+        self._cv2: Any = None
+        self._build_ui()
+        self._timer = QTimer(self)
+        self._timer.setInterval(33)
+        self._timer.timeout.connect(self._read_frame)
+
+    def _build_ui(self) -> None:
+        root = QVBoxLayout(self)
+        root.setContentsMargins(26, 22, 26, 22)
+        root.setSpacing(16)
+        root.addLayout(heading("Cameras", "Discover local cameras and inspect their live feeds."))
+        controls = QHBoxLayout()
+        self.camera_select = QComboBox()
+        self.camera_select.addItem("Select a camera")
+        self.scan_button = QPushButton("Scan cameras")
+        self.scan_button.clicked.connect(self.scan_cameras)
+        self.start_button = QPushButton("Start preview")
+        self.start_button.setObjectName("primary")
+        self.start_button.clicked.connect(self.start_preview)
+        self.stop_button = QPushButton("Stop")
+        self.stop_button.clicked.connect(self.stop_preview)
+        controls.addWidget(self.camera_select, 1)
+        controls.addWidget(self.scan_button)
+        controls.addWidget(self.start_button)
+        controls.addWidget(self.stop_button)
+        root.addLayout(controls)
+
+        preview_panel = panel()
+        preview_layout = QVBoxLayout(preview_panel)
+        self.preview = QLabel("Camera preview\n\nScan for connected cameras to begin.")
+        self.preview.setObjectName("preview")
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview.setMinimumSize(640, 360)
+        self.preview.setSizePolicy(
+            self.preview.sizePolicy().Policy.Expanding,
+            self.preview.sizePolicy().Policy.Expanding,
+        )
+        preview_layout.addWidget(self.preview)
+        root.addWidget(preview_panel, 1)
+        self.camera_status = QLabel("Camera service idle")
+        self.camera_status.setObjectName("muted")
+        root.addWidget(self.camera_status)
+
+    def scan_cameras(self) -> None:
+        if importlib.util.find_spec("cv2") is None:
+            self.camera_status.setText(
+                "OpenCV is not installed. Install camera support with: "
+                "python -m pip install -e ".[vision]""
+            )
+            return
+        import cv2
+
+        self._cv2 = cv2
+        self.stop_preview()
+        self.camera_select.clear()
+        self.camera_select.addItem("Select a camera", None)
+        found = 0
+        for index in range(10):
+            capture = cv2.VideoCapture(index, cv2.CAP_DSHOW)
+            if capture.isOpened():
+                self.camera_select.addItem(f"Camera {index}", index)
+                found += 1
+            capture.release()
+        self.camera_status.setText(
+            f"Found {found} camera(s)." if found else "No local cameras found."
+        )
+
+    def start_preview(self) -> None:
+        index = self.camera_select.currentData()
+        if index is None:
+            self.camera_status.setText("Select a camera first.")
+            return
+        if importlib.util.find_spec("cv2") is None:
+            self.camera_status.setText("OpenCV is required for camera preview.")
+            return
+        import cv2
+
+        self.stop_preview()
+        self._cv2 = cv2
+        self._capture = cv2.VideoCapture(int(index), cv2.CAP_DSHOW)
+        if not self._capture.isOpened():
+            self.stop_preview()
+            self.camera_status.setText(f"Could not open camera {index}.")
+            return
+        self._timer.start()
+        self.camera_status.setText(f"Previewing camera {index}")
+
+    def _read_frame(self) -> None:
+        if self._capture is None or self._cv2 is None:
+            return
+        ok, frame = self._capture.read()
+        if not ok:
+            self.camera_status.setText("Camera connected, but no frame was received.")
+            return
+        rgb = self._cv2.cvtColor(frame, self._cv2.COLOR_BGR2RGB)
+        height, width, channels = rgb.shape
+        image = QImage(
+            rgb.data, width, height, channels * width, QImage.Format.Format_RGB888
+        ).copy()
+        pixmap = QPixmap.fromImage(image).scaled(
+            self.preview.size(),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        self.preview.setPixmap(pixmap)
+
+    def stop_preview(self) -> None:
+        self._timer.stop()
+        if self._capture is not None:
+            self._capture.release()
+            self._capture = None
+        self.preview.clear()
+        self.preview.setText("Camera preview stopped")
+        
+    def closeEvent(self, event: Any) -> None:
+        self.stop_preview()
+        super().closeEvent(event)
+
+
+class SkeletonView(QWidget):
+    """Reference skeleton canvas; it never represents fabricated live tracking data."""
+
+    def paintEvent(self, event: Any) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillRect(self.rect(), QColor("#090d14"))
+        painter.setPen(QPen(QColor("#172333"), 1))
+        step = 32
+        for x in range(0, self.width(), step):
+            painter.drawLine(x, 0, x, self.height())
+        for y in range(0, self.height(), step):
+            painter.drawLine(0, y, self.width(), y)
+        cx = self.width() / 2
+        top = max(35, self.height() * 0.15)
+        points = {
+            "head": (cx, top),
+            "neck": (cx, top + 34),
+            "chest": (cx, top + 75),
+            "hip": (cx, top + 150),
+            "left_shoulder": (cx - 52, top + 55),
+            "left_elbow": (cx - 82, top + 112),
+            "left_hand": (cx - 92, top + 165),
+            "right_shoulder": (cx + 52, top + 55),
+            "right_elbow": (cx + 82, top + 112),
+            "right_hand": (cx + 92, top + 165),
+            "left_knee": (cx - 28, top + 225),
+            "left_foot": (cx - 36, top + 295),
+            "right_knee": (cx + 28, top + 225),
+            "right_foot": (cx + 36, top + 295),
+        }
+        bones = (
+            ("head", "neck"), ("neck", "chest"), ("chest", "hip"),
+            ("neck", "left_shoulder"), ("left_shoulder", "left_elbow"),
+            ("left_elbow", "left_hand"), ("neck", "right_shoulder"),
+            ("right_shoulder", "right_elbow"), ("right_elbow", "right_hand"),
+            ("hip", "left_knee"), ("left_knee", "left_foot"),
+            ("hip", "right_knee"), ("right_knee", "right_foot"),
+        )
+        painter.setPen(QPen(QColor("#31516a"), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        for start, end in bones:
+            painter.drawLine(*points[start], *points[end])
+        painter.setPen(Qt.PenStyle.NoPen)
+        for point in points.values():
+            painter.setBrush(QColor("#46bce8"))
+            painter.drawEllipse(int(point[0] - 5), int(point[1] - 5), 10, 10)
+        painter.setPen(QColor("#718198"))
+        painter.drawText(16, self.height() - 16, "REFERENCE SKELETON · NO LIVE POSE")
+
+
+class VectraMainWindow(QMainWindow):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWindowTitle("VECTRA-NG | Motion Capture Studio")
+        self.resize(1440, 900)
+        self.setMinimumSize(1050, 680)
+        self.setStyleSheet(APP_STYLE)
+        self._nav_buttons: list[QPushButton] = []
+        self._pages = QStackedWidget()
+        self._build_shell()
+        self.navigate(0)
+
+    def _build_shell(self) -> None:
+        root = QWidget()
+        root.setObjectName("root")
+        layout = QHBoxLayout(root)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(226)
+        side = QVBoxLayout(sidebar)
+        side.setContentsMargins(16, 24, 16, 18)
+        side.setSpacing(9)
+        brand = QLabel("VECTRA")
+        brand.setObjectName("brand")
+        side.addWidget(brand)
+        version = QLabel("MOTION CAPTURE STUDIO  ·  NG")
+        version.setObjectName("muted")
+        side.addWidget(version)
+        side.addSpacing(24)
+        for index, (name, description) in enumerate(NAV_ITEMS):
+            button = QPushButton(f"  {name}")
+            button.setCheckable(True)
+            button.setMinimumHeight(42)
+            button.clicked.connect(lambda checked=False, i=index: self.navigate(i))
+            self._nav_buttons.append(button)
+            side.addWidget(button)
+        side.addStretch(1)
+        status = QLabel("●  CORE ONLINE\n○  CAMERA ENGINE")
+        status.setObjectName("muted")
+        side.addWidget(status)
+
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(22, 18, 22, 18)
+        content_layout.setSpacing(14)
+        topbar = QFrame()
+        topbar.setObjectName("topbar")
+        top_layout = QHBoxLayout(topbar)
+        self.breadcrumb = QLabel("Dashboard")
+        self.breadcrumb.setStyleSheet("font-size: 11pt; font-weight: 650;")
+        system_state = QLabel("●  SYSTEM READY  ·  OUTPUT LOCKED")
+        system_state.setStyleSheet("color: #e3b45e; font-weight: 650;")
+        top_layout.addWidget(self.breadcrumb)
+        top_layout.addStretch(1)
+        top_layout.addWidget(system_state)
+        content_layout.addWidget(topbar)
+        self._pages.addWidget(self._dashboard_page())
+        self.camera_page = CameraPage()
+        self._pages.addWidget(self.camera_page)
+        self._pages.addWidget(self._calibration_page())
+        self._pages.addWidget(self._tracking_page())
+        self._pages.addWidget(self._simple_page(
+            "Trackers", "Tracker layout and assignment", 
+            "Tracker roles will become configurable when the native skeleton solver is connected.",
+            ("Head", "Chest", "Waist", "Left / right elbows", "Left / right knees", "Left / right feet"),
+        ))
+        self._pages.addWidget(self._simple_page(
+            "Providers", "Choose the tracking engine",
+            "Provider lifecycle foundation is available. Pose ingestion is not yet connected.",
+            ("VECTRA Native  ·  Engine under construction", "Driver4VR  ·  Optional external provider",),
+        ))
+        self._pages.addWidget(self._simple_page(
+            "Output", "VR runtime and OSC connections",
+            "Live publishing stays locked until a fresh synchronized 3D pose and valid room calibration exist.",
+            ("VRChat OSC  ·  Not connected", "SteamVR  ·  Adapter not connected",),
+        ))
+        self._pages.addWidget(self._simple_page(
+            "Settings", "Application preferences",
+            "Configuration profiles and hardware tuning will be added here.",
+            ("Camera preferences", "Tracking quality", "Network and Android devices", "Performance and diagnostics"),
+        ))
+        content_layout.addWidget(self._pages, 1)
+        layout.addWidget(sidebar)
+        layout.addWidget(content, 1)
+        self.setCentralWidget(root)
+
+    def _metric_card(self, label: str, value: str, detail: str) -> QFrame:
+        card = panel()
+        box = QVBoxLayout(card)
+        eyebrow = QLabel(label.upper())
+        eyebrow.setObjectName("eyebrow")
+        metric = QLabel(value)
+        metric.setObjectName("metric")
+        sub = QLabel(detail)
+        sub.setObjectName("muted")
+        box.addWidget(eyebrow)
+        box.addWidget(metric)
+        box.addWidget(sub)
+        return card
+
+    def _dashboard_page(self) -> QWidget:
+        page = QWidget()
+        root = QVBoxLayout(page)
+        root.setContentsMargins(8, 14, 8, 8)
+        root.setSpacing(18)
+        root.addLayout(heading("Studio overview", "Your tracking workspace at a glance."))
+        metrics = QGridLayout()
+        metrics.setSpacing(12)
+        metrics.addWidget(self._metric_card("Camera sources", "0", "No active feeds"), 0, 0)
+        metrics.addWidget(self._metric_card("Tracking rate", "— FPS", "Waiting for pose engine"), 0, 1)
+        metrics.addWidget(self._metric_card("Tracked joints", "0", "No live 3D pose"), 0, 2)
+        metrics.addWidget(self._metric_card("Output", "LOCKED", "Calibration required"), 0, 3)
+        root.addLayout(metrics)
+        row = QHBoxLayout()
+        quick = panel()
+        qbox = QVBoxLayout(quick)
+        qbox.addWidget(QLabel("QUICK START"))
+        qbox.addWidget(QLabel("1. Connect your cameras\n2. Calibrate the room\n3. Verify synchronized observations\n4. Enable output after pose validation"))
+        camera_button = QPushButton("Open camera setup  →")
+        camera_button.clicked.connect(lambda: self.navigate(1))
+        camera_button.setObjectName("primary")
+        qbox.addWidget(camera_button)
+        qbox.addStretch(1)
+        health = panel()
+        hbox = QVBoxLayout(health)
+        hbox.addWidget(QLabel("SYSTEM HEALTH"))
+        for line in (
+            "●  Application shell ready",
+            "○  Native camera tracking not initialized",
+            "○  Room calibration missing",
+            "○  No fused 3D pose available",
+            "●  Live-output safety gate enabled",
+        ):
+            label = QLabel(line)
+            label.setObjectName("muted")
+            hbox.addWidget(label)
+        hbox.addStretch(1)
+        row.addWidget(quick, 1)
+        row.addWidget(health, 1)
+        root.addLayout(row, 1)
+        return page
+
+    def _calibration_page(self) -> QWidget:
+        page = QWidget()
+        root = QVBoxLayout(page)
+        root.setContentsMargins(8, 14, 8, 8)
+        root.addLayout(heading("Room calibration", "Establish camera geometry before enabling spatial tracking."))
+        for number, title, detail in (
+            ("01", "Camera intrinsics", "Measure lens parameters and image geometry for each camera."),
+            ("02", "Room reference markers", "Place and identify your printed ArUco reference markers."),
+            ("03", "Camera extrinsics", "Solve each camera's position and orientation in one room coordinate system."),
+            ("04", "Validation", "Check reprojection error, camera agreement, and calibration stability."),
+        ):
+            card = panel()
+            line = QHBoxLayout(card)
+            num = QLabel(number)
+            num.setStyleSheet("font-size: 20pt; color: #46bce8; font-weight: 700;")
+            text_box = QVBoxLayout()
+            name = QLabel(title)
+            name.setStyleSheet("font-weight: 650;")
+            desc = QLabel(detail)
+            desc.setObjectName("muted")
+            text_box.addWidget(name)
+            text_box.addWidget(desc)
+            line.addWidget(num)
+            line.addLayout(text_box, 1)
+            state = QLabel("NOT STARTED")
+            state.setStyleSheet("color: #e3b45e; font-weight: 650;")
+            line.addWidget(state)
+            root.addWidget(card)
+        warning = QLabel("Live output is locked. Calibration workflow UI is present; calibration solving is not implemented yet.")
+        warning.setObjectName("muted")
+        root.addWidget(warning)
+        root.addStretch(1)
+        return page
+
+    def _tracking_page(self) -> QWidget:
+        page = QWidget()
+        root = QVBoxLayout(page)
+        root.setContentsMargins(8, 14, 8, 8)
+        root.addLayout(heading("3D body tracking", "Fused skeletal pose visualization and tracking health."))
+        view_panel = panel()
+        box = QVBoxLayout(view_panel)
+        view = SkeletonView()
+        view.setMinimumHeight(430)
+        box.addWidget(view)
+        root.addWidget(view_panel, 1)
+        status = QLabel("WAITING FOR CALIBRATION · WAITING FOR SYNCHRONIZED CAMERA OBSERVATIONS · NO LIVE POSE")
+        status.setStyleSheet("color: #e3b45e; font-weight: 650;")
+        root.addWidget(status)
+        return page
+
+    def _simple_page(
+        self, title: str, subtitle: str, description: str, items: tuple[str, ...]
+    ) -> QWidget:
+        page = QWidget()
+        root = QVBoxLayout(page)
+        root.setContentsMargins(8, 14, 8, 8)
+        root.addLayout(heading(title, subtitle))
+        intro = panel()
+        intro_layout = QVBoxLayout(intro)
+        intro_layout.addWidget(QLabel(description))
+        root.addWidget(intro)
+        for item in items:
+            card = panel()
+            line = QHBoxLayout(card)
+            label = QLabel(item)
+            line.addWidget(label, 1)
+            state = QLabel("PENDING")
+            state.setObjectName("muted")
+            line.addWidget(state)
+            root.addWidget(card)
+        root.addStretch(1)
+        return page
+
+    def navigate(self, index: int) -> None:
+        self._pages.setCurrentIndex(index)
+        self.breadcrumb.setText(NAV_ITEMS[index][0])
+        for button_index, button in enumerate(self._nav_buttons):
+            button.setChecked(button_index == index)
+        if index != 1:
+            self.camera_page.stop_preview()
+
+    def closeEvent(self, event: Any) -> None:
+        self.camera_page.stop_preview()
+        super().closeEvent(event)
