@@ -69,6 +69,7 @@ class AppServices:
         self.extrinsics_draft_dir = self.data_dir / "extrinsics-drafts"
         self.extrinsics_drafts = self._load_extrinsics_drafts()
         self.marker_layout_path = self.data_dir / "room-markers.json"
+        self.marker_world_frame = "room-origin"
         self.marker_definitions = self._load_marker_definitions()
         self.pose_model_path = str(self._settings.get("pose_model_path", ""))
 
@@ -142,32 +143,44 @@ class AppServices:
         return drafts
 
     def save_marker_definitions(
-        self, definitions: tuple[RoomMarkerDefinition, ...]
+        self,
+        definitions: tuple[RoomMarkerDefinition, ...],
+        world_frame: str = "room-origin",
     ) -> None:
         if not definitions:
             raise AppServiceError("At least one room marker definition is required.")
         self.marker_layout_path.write_text(
             json.dumps(
-                [
-                    {
-                        "dictionary_name": marker.dictionary_name,
-                        "marker_id": marker.marker_id,
-                        "corners_world_m": marker.corners_world_m,
-                    }
-                    for marker in definitions
-                ],
+                {
+                    "format_version": 1,
+                    "world_frame": world_frame,
+                    "markers": [
+                        {
+                            "dictionary_name": marker.dictionary_name,
+                            "marker_id": marker.marker_id,
+                            "corners_world_m": marker.corners_world_m,
+                        }
+                        for marker in definitions
+                    ],
+                },
                 indent=2,
             )
             + "\n",
             encoding="utf-8",
         )
         self.marker_definitions = definitions
+        self.marker_world_frame = world_frame
 
     def _load_marker_definitions(self) -> tuple[RoomMarkerDefinition, ...]:
         if not self.marker_layout_path.exists():
             return ()
         try:
             payload = json.loads(self.marker_layout_path.read_text(encoding="utf-8"))
+            if isinstance(payload, dict):
+                self.marker_world_frame = str(payload.get("world_frame", "room-origin"))
+                items = payload.get("markers", [])
+            else:
+                items = payload
             return tuple(
                 RoomMarkerDefinition(
                     dictionary_name=str(item["dictionary_name"]),
@@ -177,7 +190,7 @@ class AppServices:
                         for point in item["corners_world_m"]
                     ),
                 )
-                for item in payload
+                for item in items
             )
         except (OSError, KeyError, TypeError, ValueError):
             return ()
