@@ -11,7 +11,8 @@
     }
   },
   "native": {
-    "enabled": true
+    "enabled": true,
+    "status": "planned_provider_implementation"
   },
   "switching": {
     "stop_previous_before_starting_next": true,
