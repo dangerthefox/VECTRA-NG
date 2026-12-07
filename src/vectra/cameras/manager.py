@@ -4,7 +4,7 @@ import time
 from dataclasses import dataclass
 from threading import RLock
 
-from vectra.cameras.base import CameraFrame, CameraSource
+from vectra.cameras.base import CameraDevice, CameraFrame, CameraSource
 from vectra.core.models import CameraHealth, DeviceStatus
 
 
@@ -29,6 +29,11 @@ class CameraManager:
     def camera_ids(self) -> tuple[str, ...]:
         with self._lock:
             return tuple(self._cameras)
+
+    @property
+    def devices(self) -> tuple[CameraDevice, ...]:
+        with self._lock:
+            return tuple(runtime.source.device for runtime in self._cameras.values())
 
     def register(self, source: CameraSource) -> None:
         camera_id = source.device.device_id.strip()
