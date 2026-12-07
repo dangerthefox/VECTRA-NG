@@ -90,7 +90,7 @@ def heading(title: str, subtitle: str) -> QVBoxLayout:
 
 
 class CameraPage(QWidget):
-    """Local and Android camera discovery with a shared live preview manager."""
+    """Discover local and Android cameras and preview several feeds at once."""
 
     def __init__(
         self,
@@ -100,11 +100,13 @@ class CameraPage(QWidget):
         super().__init__()
         self._manager = camera_manager
         self._android_hub = android_hub
-        self._active_camera_id: str | None = None
+        self._active_camera_ids: list[str] = []
+        self._preview_labels: dict[str, QLabel] = {}
+        self._preview_tiles: dict[str, QFrame] = {}
         self._cv2: Any = None
         self._timer = QTimer(self)
         self._timer.setInterval(33)
-        self._timer.timeout.connect(self._read_frame)
+        self._timer.timeout.connect(self._read_frames)
         self._device_timer = QTimer(self)
         self._device_timer.setInterval(1000)
         self._device_timer.timeout.connect(self.refresh_camera_list)
@@ -121,40 +123,37 @@ class CameraPage(QWidget):
         )
         controls = QHBoxLayout()
         self.camera_select = QComboBox()
-        self.camera_select.addItem("Select a camera", None)
         scan = QPushButton("Scan cameras")
         scan.clicked.connect(self.scan_cameras)
-        start = QPushButton("Start preview")
-        start.setObjectName("primary")
-        start.clicked.connect(self.start_preview)
-        stop = QPushButton("Stop")
+        add = QPushButton("Add preview")
+        add.setObjectName("primary")
+        add.clicked.connect(self.start_preview)
+        start_all = QPushButton("Start all")
+        start_all.clicked.connect(self.start_all_previews)
+        stop = QPushButton("Stop all")
         stop.clicked.connect(self.stop_preview)
         controls.addWidget(self.camera_select, 1)
         controls.addWidget(scan)
-        controls.addWidget(start)
+        controls.addWidget(add)
+        controls.addWidget(start_all)
         controls.addWidget(stop)
         root.addLayout(controls)
 
         preview_panel = panel()
-        preview_layout = QVBoxLayout(preview_panel)
-        self.preview = QLabel("Camera preview\n\nScan for connected cameras to begin.")
-        self.preview.setObjectName("preview")
-        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview.setMinimumSize(640, 360)
-        self.preview.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Expanding,
-        )
-        preview_layout.addWidget(self.preview)
+        self.preview_grid = QGridLayout(preview_panel)
+        self.preview_grid.setSpacing(12)
         root.addWidget(preview_panel, 1)
-        hub_status = (
-            f"Android camera server listening on TCP port {self._android_hub.bound_port}"
-            if self._android_hub.is_running
-            else "Android camera server is offline; check the configured port."
-        )
-        self.camera_status = QLabel(hub_status)
+        self.camera_status = QLabel(self._hub_status_text())
         self.camera_status.setObjectName("muted")
         root.addWidget(self.camera_status)
+
+    def _hub_status_text(self) -> str:
+        if self._android_hub.is_running:
+            return (
+                f"Android TCP hub listening on port {self._android_hub.bound_port}. "
+                "Connect phones to this PC's LAN address."
+            )
+        return "Android camera hub is offline; check whether TCP port 8765 is available."
 
     def refresh_camera_list(self) -> None:
         selected_id = self.camera_select.currentData()
@@ -162,7 +161,8 @@ class CameraPage(QWidget):
         self.camera_select.clear()
         self.camera_select.addItem("Select a camera", None)
         for device in self._manager.devices:
-            self.camera_select.addItem(device.name, device.device_id)
+            label = f"{device.name}  ·  {device.backend}"
+            self.camera_select.addItem(label, device.device_id)
         selected_index = self.camera_select.findData(selected_id)
         if selected_index >= 0:
             self.camera_select.setCurrentIndex(selected_index)
@@ -198,6 +198,18 @@ class CameraPage(QWidget):
         if not isinstance(camera_id, str) or not camera_id:
             self.camera_status.setText("Select a camera first.")
             return
+        self._start_camera(camera_id)
+
+    def start_all_previews(self) -> None:
+        if not self._manager.camera_ids:
+            self.camera_status.setText("No cameras are registered. Scan or connect a phone first.")
+            return
+        for camera_id in self._manager.camera_ids:
+            self._start_camera(camera_id)
+
+    def _start_camera(self, camera_id: str) -> None:
+        if camera_id in self._active_camera_ids:
+            return
         if self._cv2 is None:
             if importlib.util.find_spec("cv2") is None:
                 self.camera_status.setText(
@@ -212,41 +224,75 @@ class CameraPage(QWidget):
         except CameraUnavailableError as exc:
             self.camera_status.setText(str(exc))
             return
-        self._active_camera_id = camera_id
+        self._active_camera_ids.append(camera_id)
+        self._add_preview_tile(camera_id)
         self._timer.start()
-        self.camera_status.setText(f"Previewing {camera_id}")
-
-    def _read_frame(self) -> None:
-        if self._active_camera_id is None or self._cv2 is None:
-            return
-        try:
-            frame = self._manager.read(self._active_camera_id)
-        except CameraError as exc:
-            self._timer.stop()
-            self._active_camera_id = None
-            self.camera_status.setText(f"Camera error: {exc}")
-            return
-        if frame is None:
-            return
-        rgb = self._cv2.cvtColor(frame.image, self._cv2.COLOR_BGR2RGB)
-        height, width, channels = rgb.shape
-        image = QImage(
-            rgb.data, width, height, channels * width, QImage.Format.Format_RGB888
-        ).copy()
-        pixmap = QPixmap.fromImage(image).scaled(
-            self.preview.size(),
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
+        self.camera_status.setText(
+            f"Previewing {len(self._active_camera_ids)} camera(s)."
         )
-        self.preview.setPixmap(pixmap)
+
+    def _add_preview_tile(self, camera_id: str) -> None:
+        tile = QFrame()
+        tile.setObjectName("cameraTile")
+        tile_layout = QVBoxLayout(tile)
+        title = QLabel(camera_id)
+        title.setObjectName("muted")
+        preview = QLabel("Waiting for frames…")
+        preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        preview.setMinimumSize(320, 180)
+        preview.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Expanding,
+        )
+        tile_layout.addWidget(title)
+        tile_layout.addWidget(preview, 1)
+        index = len(self._preview_tiles)
+        self.preview_grid.addWidget(tile, index // 2, index % 2)
+        self._preview_tiles[camera_id] = tile
+        self._preview_labels[camera_id] = preview
+
+    def _read_frames(self) -> None:
+        if self._cv2 is None:
+            return
+        for camera_id in tuple(self._active_camera_ids):
+            try:
+                frame = self._manager.read(camera_id)
+            except CameraError as exc:
+                self._active_camera_ids.remove(camera_id)
+                label = self._preview_labels.get(camera_id)
+                if label is not None:
+                    label.setText(f"Camera error\n{exc}")
+                self.camera_status.setText(f"{camera_id}: {exc}")
+                continue
+            if frame is None:
+                continue
+            rgb = self._cv2.cvtColor(frame.image, self._cv2.COLOR_BGR2RGB)
+            height, width, channels = rgb.shape
+            image = QImage(
+                rgb.data, width, height, channels * width, QImage.Format.Format_RGB888
+            ).copy()
+            label = self._preview_labels.get(camera_id)
+            if label is None:
+                continue
+            pixmap = QPixmap.fromImage(image).scaled(
+                label.size(),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            label.setPixmap(pixmap)
+        if not self._active_camera_ids:
+            self._timer.stop()
 
     def stop_preview(self) -> None:
         self._timer.stop()
-        if self._active_camera_id is not None:
-            self._manager.stop(self._active_camera_id)
-            self._active_camera_id = None
-        self.preview.clear()
-        self.preview.setText("Camera preview stopped")
+        for camera_id in tuple(self._active_camera_ids):
+            self._manager.stop(camera_id)
+        self._active_camera_ids.clear()
+        for tile in self._preview_tiles.values():
+            tile.deleteLater()
+        self._preview_tiles.clear()
+        self._preview_labels.clear()
+        self.camera_status.setText(self._hub_status_text())
 
     def closeEvent(self, event: Any) -> None:
         self.stop_preview()
