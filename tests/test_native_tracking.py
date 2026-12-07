@@ -6,6 +6,7 @@ import pytest
 
 from vectra.cameras.base import CameraFrame
 from vectra.cameras.synchronization import FrameSynchronizer
+from vectra.calibration import CalibrationProfile, CameraExtrinsics, CameraIntrinsics
 from vectra.core.models import (
     CalibrationStatus,
     Keypoint2D,
@@ -19,6 +20,7 @@ from vectra.providers.native import (
     NativeTrackingError,
     NativeTrackingProvider,
 )
+from vectra.tracking.headset import HeadsetMarkerConfig, HeadsetPose
 from vectra.tracking.pose_detection import DetectedPerson
 
 
@@ -134,3 +136,80 @@ def test_native_provider_starts_and_stops_worker() -> None:
 
     assert not provider.status().running
     assert provider.latest_pose() is None
+
+
+
+class FakeArucoDetector:
+    def detect(self, image: object) -> tuple[()]:
+        return ()
+
+
+class FakeHeadsetEstimator:
+    def estimate(
+        self,
+        camera_id: str,
+        observations: Any,
+        intrinsics: Any,
+        extrinsics: Any,
+        config: Any,
+    ) -> HeadsetPose:
+        x = 0.0 if camera_id == "cam-a" else 2.0
+        return HeadsetPose(
+            camera_id,
+            config.marker_id,
+            Vec3(x, 1.7, 0.0),
+            Vec3(0.0, 10.0, 0.0),
+            0.5,
+            0.9,
+        )
+
+
+def test_native_engine_fuses_headset_marker_into_body_pose() -> None:
+    intrinsics = {
+        camera_id: CameraIntrinsics(
+            camera_id,
+            640,
+            480,
+            (500.0, 0.0, 320.0, 0.0, 500.0, 240.0, 0.0, 0.0, 1.0),
+            (0.0, 0.0, 0.0, 0.0, 0.0),
+            0.5,
+        )
+        for camera_id in ("cam-a", "cam-b")
+    }
+    extrinsics = {
+        camera_id: CameraExtrinsics(
+            camera_id,
+            (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0),
+            (0.0, 0.0, 0.0),
+            (0.0, 0.0, 0.0),
+            0.5,
+            (10,),
+        )
+        for camera_id in ("cam-a", "cam-b")
+    }
+    profile = CalibrationProfile(
+        "room",
+        "room-origin",
+        intrinsics,
+        extrinsics,
+        (),
+        1,
+    )
+    native = NativeTrackingEngine(
+        FakeCameraManager(),
+        FrameSynchronizer(max_skew_ms=20.0),
+        FakeDetector((detected_person(),)),
+        FakeFusion(),
+        calibration_profile=profile,
+        headset_pose_estimator=FakeHeadsetEstimator(),
+        headset_aruco_detector=FakeArucoDetector(),
+        headset_marker_config=HeadsetMarkerConfig(marker_id=7),
+    )
+
+    pose = native.process_once()
+
+    assert pose is not None
+    head = next(item for item in pose.keypoints if item.name == "head")
+    assert head.position == Vec3(1.0, 1.7, 0.0)
+    assert head.source_cameras == ("cam-a", "cam-b")
+    assert head.orientation_euler_deg == Vec3(0.0, 10.0, 0.0)
