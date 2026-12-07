@@ -10,6 +10,7 @@ from PySide6.QtCore import QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
+    QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QFrame,
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from vectra.app.services import AppServiceError, AppServices
+from vectra.tracking.headset import HeadsetMarkerConfig
 from vectra.calibration import (
     ChessboardCalibrator,
     MultiDictionaryArucoDetector,
@@ -842,6 +844,25 @@ class SettingsPage(QWidget):
         model_row.addWidget(self.model_path_input, 1)
         model_row.addWidget(browse)
         form.addRow("YOLO pose weights", model_row)
+        self.headset_dictionary_input = QComboBox()
+        self.headset_dictionary_input.addItems(("DICT_4X4_50", "DICT_6X6_250"))
+        self.headset_dictionary_input.setCurrentText(
+            services.headset_marker_config.dictionary_name
+        )
+        self.headset_marker_id_input = QSpinBox()
+        self.headset_marker_id_input.setRange(0, 249)
+        self.headset_marker_id_input.setValue(services.headset_marker_config.marker_id)
+        self.headset_marker_size_input = QDoubleSpinBox()
+        self.headset_marker_size_input.setRange(20.0, 500.0)
+        self.headset_marker_size_input.setDecimals(1)
+        self.headset_marker_size_input.setSingleStep(1.0)
+        self.headset_marker_size_input.setSuffix(" mm")
+        self.headset_marker_size_input.setValue(
+            services.headset_marker_config.marker_size_m * 1000
+        )
+        form.addRow("Headset marker dictionary", self.headset_dictionary_input)
+        form.addRow("Headset marker ID", self.headset_marker_id_input)
+        form.addRow("Headset marker size", self.headset_marker_size_input)
         layout.addLayout(form)
         save = QPushButton("Save settings")
         save.setObjectName("primary")
@@ -879,6 +900,12 @@ class SettingsPage(QWidget):
     def save_settings(self) -> None:
         path = self.model_path_input.text().strip()
         self._services.save_pose_model_path(path)
+        marker_config = HeadsetMarkerConfig(
+            dictionary_name=self.headset_dictionary_input.currentText(),
+            marker_id=self.headset_marker_id_input.value(),
+            marker_size_m=self.headset_marker_size_input.value() / 1000.0,
+        )
+        self._services.save_headset_marker_config(marker_config)
         self.settings_status.setText(
-            f"Saved pose model path: {path or '(not configured)'}"
+            f"Saved pose model path: {path or '(not configured)'} and headset marker settings."
         )
