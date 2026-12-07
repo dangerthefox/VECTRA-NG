@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from threading import RLock
-import time
 
 from vectra.cameras.base import CameraFrame, CameraSource
 from vectra.core.models import CameraHealth, DeviceStatus
