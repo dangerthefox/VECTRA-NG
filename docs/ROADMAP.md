@@ -12,7 +12,7 @@
 - [x] Camera manager with lifecycle, health, and frame-rate reporting
 - [x] Timestamp-based multi-camera skew validation
 - [x] Native tracking engine worker and provider adapter
-- [ ] Android phone TCP/IP camera source and reconnect handling
+- [x] Android phone TCP/JPEG camera source and disconnect handling
 - [ ] ESP32 camera stream source and device discovery
 - [ ] Buffered per-camera capture workers for tighter synchronization
 - [ ] Verify a supported Driver4VR pose-data transport and implement ingestion
@@ -37,13 +37,13 @@
 ## Phase 4 — Avatar and outputs
 - [ ] Skeleton definition, joint limits, and avatar proportions
 - [ ] IK, floor alignment, and tracker placement
-- [ ] VRChat OSC adapter
+- [x] VRChat OSC tracker position adapter and gated publisher
 - [ ] SteamVR tracker driver and runtime integration
 - [ ] Resonite and SlimeVR adapters
 
 ## Phase 5 — Studio workflow
-- [x] Initial Qt studio shell with Dashboard, Cameras, Calibration, Tracking, Trackers, Providers, Output, and Settings pages
-- [ ] Live service state and provider controls throughout the UI
+- [x] Qt studio with Dashboard, multi-camera preview, Calibration, Tracking, Trackers, Providers, Output, and Settings pages
+- [x] Live provider state, native/Driver4VR controls, calibration profile import, model-path settings, and VRChat OSC controls
 - [ ] Recording and playback
 - [ ] Export formats
 - [ ] Windows packaging, installer, and release automation
