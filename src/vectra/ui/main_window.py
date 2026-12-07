@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 from typing import Any
 
 from PySide6.QtCore import Qt, QTimer
@@ -311,7 +312,10 @@ class VectraMainWindow(QMainWindow):
         self._nav_buttons: list[QPushButton] = []
         self._pages = QStackedWidget()
         self.camera_manager = CameraManager()
-        self.android_hub = AndroidCameraHub(self.camera_manager)
+        self.android_hub = AndroidCameraHub(
+            self.camera_manager,
+            auth_token=os.environ.get("VECTRA_CAMERA_TOKEN"),
+        )
         try:
             self.android_hub.start()
         except OSError as exc:
