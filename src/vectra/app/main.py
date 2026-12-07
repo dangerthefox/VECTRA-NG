@@ -2,11 +2,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
-import logging
 import signal
 import sys
-from typing import Any
 
 from vectra.cameras.android_receiver import AndroidStreamReceiver
 
