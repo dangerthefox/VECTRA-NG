@@ -50,6 +50,7 @@ class NativeTrackingEngine:
         *,
         target_fps: float = 30.0,
         person_selector: PersonSelector | None = None,
+        camera_ids: tuple[str, ...] | None = None,
     ) -> None:
         if target_fps <= 0:
             raise ValueError("target_fps must be positive.")
@@ -58,6 +59,11 @@ class NativeTrackingEngine:
         self._detector = detector
         self._fusion = fusion
         self._period = 1.0 / target_fps
+        if camera_ids is not None and (
+            len(camera_ids) < 2 or len(set(camera_ids)) != len(camera_ids)
+        ):
+            raise ValueError("camera_ids must contain at least two unique camera IDs.")
+        self._camera_ids = camera_ids
         self._person_selector = person_selector
         self._stop_event = Event()
         self._state_lock = RLock()
@@ -94,7 +100,7 @@ class NativeTrackingEngine:
                     f"Could not initialize the pose detector: {exc}"
                 ) from exc
 
-        camera_ids = self._cameras.camera_ids
+        camera_ids = self._camera_ids or self._cameras.camera_ids
         if len(camera_ids) < 2:
             raise NativeTrackingError("Native tracking requires at least two registered cameras.")
 
@@ -137,7 +143,11 @@ class NativeTrackingEngine:
             self._latest_pose = None
             self._last_error = ""
         try:
-            frames = self._cameras.read_all()
+            frames = (
+                self._cameras.read_all()
+                if self._camera_ids is None
+                else self._cameras.read_all(self._camera_ids)
+            )
             synchronized = self._synchronizer.synchronize(frames)
             if not synchronized.synchronized:
                 self._set_error(synchronized.reason)
