@@ -20,13 +20,13 @@ class TrackingSpaceTransform:
     def __init__(
         self,
         *,
-        origin: Vec3 = Vec3(0.0, 0.0, 0.0),
+        origin: Vec3 | None = None,
         yaw_degrees: float = 0.0,
         scale: float = 1.0,
     ) -> None:
         if scale <= 0:
             raise ValueError("Tracking-space scale must be positive.")
-        self.origin = origin
+        self.origin = origin if origin is not None else Vec3(0.0, 0.0, 0.0)
         self.yaw_degrees = yaw_degrees
         self.scale = scale
 
