@@ -131,6 +131,7 @@ def test_android_hub_rejects_wrong_authentication_token() -> None:
         client.close()
         hub.stop()
 
+
 def test_android_camera_source_applies_camera_rotation() -> None:
     source = NetworkCameraSource(
         "phone_right",
