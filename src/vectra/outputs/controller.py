@@ -5,7 +5,7 @@ from time import monotonic
 from typing import Protocol
 
 from vectra.core.models import Pose3D
-from vectra.core.output_gate import LiveOutputGate, OutputLockedError
+from vectra.core.output_gate import LiveOutputGate
 from vectra.providers.base import ProviderStatus
 
 
