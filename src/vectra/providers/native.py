@@ -1,18 +1,25 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from threading import Event, RLock, Thread, current_thread
 from time import monotonic
 from typing import Protocol
 
+from vectra.calibration import CalibrationProfile, MultiDictionaryArucoDetector
 from vectra.cameras.manager import CameraManager
 from vectra.cameras.synchronization import FrameSynchronizer, SynchronizedFrameSet
-from vectra.core.models import Pose3D
+from vectra.core.models import Keypoint3D, Pose3D
 from vectra.providers.base import (
     ProviderCapabilities,
     ProviderState,
     ProviderStatus,
     TrackingProvider,
+)
+from vectra.tracking.headset import (
+    HeadsetMarkerConfig,
+    HeadsetPoseEstimator,
+    fuse_headset_poses,
 )
 from vectra.tracking.pose_detection import DetectedPerson
 from vectra.tracking.postprocessing import PoseProcessor
@@ -53,6 +60,10 @@ class NativeTrackingEngine:
         person_selector: PersonSelector | None = None,
         camera_ids: tuple[str, ...] | None = None,
         pose_processor: PoseProcessor | None = None,
+        calibration_profile: CalibrationProfile | None = None,
+        headset_pose_estimator: HeadsetPoseEstimator | None = None,
+        headset_aruco_detector: MultiDictionaryArucoDetector | None = None,
+        headset_marker_config: HeadsetMarkerConfig | None = None,
     ) -> None:
         if target_fps <= 0:
             raise ValueError("target_fps must be positive.")
@@ -67,6 +78,10 @@ class NativeTrackingEngine:
             raise ValueError("camera_ids must contain at least two unique camera IDs.")
         self._camera_ids = camera_ids
         self._pose_processor = pose_processor
+        self._calibration_profile = calibration_profile
+        self._headset_pose_estimator = headset_pose_estimator
+        self._headset_aruco_detector = headset_aruco_detector
+        self._headset_marker_config = headset_marker_config
         self._person_selector = person_selector
         self._stop_event = Event()
         self._state_lock = RLock()
@@ -178,6 +193,7 @@ class NativeTrackingEngine:
                 return None
 
             pose = self._fusion.fuse(synchronized, selected)
+            pose = self._attach_headset_pose(pose, synchronized)
             if self._pose_processor is not None:
                 pose = self._pose_processor.process(pose)
             if not pose.is_publishable:
@@ -189,6 +205,54 @@ class NativeTrackingEngine:
         except Exception as exc:
             self._set_error(str(exc))
             return None
+
+    def _attach_headset_pose(
+        self,
+        pose: Pose3D,
+        synchronized: SynchronizedFrameSet,
+    ) -> Pose3D:
+        profile = self._calibration_profile
+        estimator = self._headset_pose_estimator
+        detector = self._headset_aruco_detector
+        config = self._headset_marker_config
+        if profile is None or estimator is None or detector is None or config is None:
+            return pose
+
+        observations = []
+        try:
+            for frame in synchronized.frames:
+                intrinsics = profile.camera_intrinsics.get(frame.camera_id)
+                extrinsics = profile.camera_extrinsics.get(frame.camera_id)
+                if intrinsics is None or extrinsics is None:
+                    continue
+                markers = detector.detect(frame.image)
+                headset_pose = estimator.estimate(
+                    frame.camera_id,
+                    markers,
+                    intrinsics,
+                    extrinsics,
+                    config,
+                )
+                if headset_pose is not None:
+                    observations.append(headset_pose)
+        except Exception as exc:
+            self._set_error(f"Headset marker tracking: {exc}")
+            return pose
+
+        fused_head = fuse_headset_poses(tuple(observations))
+        if fused_head is None:
+            return pose
+        head = Keypoint3D(
+            name="head",
+            position=fused_head.position,
+            confidence=fused_head.confidence,
+            source_cameras=tuple(fused_head.camera_id.split("+")),
+            orientation_euler_deg=fused_head.orientation_euler_deg,
+        )
+        keypoints = tuple(point for point in pose.keypoints if point.name != "head") + (
+            head,
+        )
+        return replace(pose, keypoints=keypoints)
 
     def _run_loop(self) -> None:
         while not self._stop_event.is_set():
