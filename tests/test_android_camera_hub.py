@@ -113,6 +113,7 @@ def test_android_hub_rejects_wrong_authentication_token() -> None:
     try:
         hello = {
             "type": "hello",
+            "protocol_version": 1,
             "device_id": "phone_bad",
             "token": "wrong",
         }
