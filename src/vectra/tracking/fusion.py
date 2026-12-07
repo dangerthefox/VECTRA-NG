@@ -5,7 +5,7 @@ from typing import Any
 
 from vectra.calibration.models import CameraExtrinsics, CameraIntrinsics
 from vectra.cameras.synchronization import SynchronizedFrameSet
-from vectra.core.models import CalibrationStatus, Pose3D
+from vectra.core.models import CalibrationStatus, Keypoint3D, Pose3D
 from vectra.tracking.pose_detection import DetectedPerson
 from vectra.tracking.triangulation import (
     ImageKeypointObservation,
@@ -74,7 +74,7 @@ class PoseFusionEngine:
                     )
                 )
 
-        fused_keypoints = []
+        fused_keypoints: list[Keypoint3D] = []
         joint_qualities: list[float] = []
         for joint_name, observations in observations_by_joint.items():
             if len(observations) < 2:
@@ -105,6 +105,8 @@ class PoseFusionEngine:
             )
 
         quality = sum(joint_qualities) / len(joint_qualities)
+        if quality <= 0.0:
+            raise PoseFusionError("Fused pose quality is too low for live output.")
         return Pose3D(
             timestamp_ns=synchronized_frames.timestamp_ns,
             keypoints=tuple(fused_keypoints),
