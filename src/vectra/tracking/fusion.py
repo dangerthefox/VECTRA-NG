@@ -36,6 +36,8 @@ class PoseFusionEngine:
             raise ValueError("minimum_joint_count must be at least 1.")
         if maximum_reprojection_error_px <= 0:
             raise ValueError("maximum_reprojection_error_px must be positive.")
+        if not 0.0 <= minimum_confidence <= 1.0:
+            raise ValueError("minimum_confidence must be between 0 and 1.")
         self._intrinsics = dict(intrinsics)
         self._extrinsics = dict(extrinsics)
         self._minimum_joint_count = minimum_joint_count
@@ -59,7 +61,9 @@ class PoseFusionEngine:
 
         calibrated_cameras = set(self._intrinsics) & set(self._extrinsics)
         if not set(selected_people).issubset(calibrated_cameras):
-            raise PoseFusionError("Every selected camera must have valid intrinsics and extrinsics.")
+            raise PoseFusionError(
+                "Every selected camera must have valid intrinsics and extrinsics."
+            )
 
         observations_by_joint: dict[str, list[ImageKeypointObservation]] = {}
         for camera_id, person in selected_people.items():
