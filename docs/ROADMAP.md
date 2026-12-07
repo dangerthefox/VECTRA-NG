@@ -31,7 +31,8 @@
 - [x] Confidence-aware multi-camera pose fusion
 - [x] Subject selection guard when multiple people are visible
 - [x] Timestamp freshness and future-skew checks at live-output boundary
-- [ ] Temporal filtering, joint confidence smoothing, and outlier rejection
+- [x] Time-aware exponential joint smoothing and basic segment-orientation estimates
+- [ ] Anatomical joint limits, avatar proportions, and outlier rejection
 - [ ] Occlusion handling and cross-camera subject association
 
 ## Phase 4 — Avatar and outputs
