@@ -61,7 +61,7 @@ class CalibrationPage(QWidget):
         self._capture_timer.timeout.connect(self._read_calibration_frame)
         self._camera_refresh_timer = QTimer(self)
         self._camera_refresh_timer.setInterval(1000)
-        self._camera_refresh_timer.timeout.connect(self.refresh_cameras)
+        self._camera_refresh_timer.timeout.connect(self.refresh_camera_list)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(26, 22, 26, 22)
@@ -169,6 +169,9 @@ class CalibrationPage(QWidget):
             for device in discover_local_cameras():
                 if device.device_id not in registered:
                     self._services.camera_manager.register(OpenCVCameraSource(device))
+        self.refresh_camera_list()
+
+    def refresh_camera_list(self) -> None:
         selected = self.camera_select.currentData()
         self.camera_select.blockSignals(True)
         self.camera_select.clear()
@@ -246,7 +249,11 @@ class CalibrationPage(QWidget):
         )
 
     def capture_view(self) -> None:
-        if self._calibrator is None or self._latest_frame is None:
+        if (
+            self._active_camera_id is None
+            or self._calibrator is None
+            or self._latest_frame is None
+        ):
             self.capture_status.setText("Start a camera before capturing calibration views.")
             return
         accepted = self._calibrator.add_frame(self._latest_frame.image)
