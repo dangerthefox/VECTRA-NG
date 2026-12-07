@@ -33,7 +33,7 @@ class NetworkCameraSource(CameraSource):
         if queue_size < 1:
             raise ValueError("queue_size must be positive.")
         self._device = CameraDevice(device_id, name, "android")
-        self._frames: Queue[tuple[int, int, bytes]] = Queue(maxsize=queue_size)
+        self._frames: Queue[tuple[int, int, int, bytes]] = Queue(maxsize=queue_size)
         self._cv2 = cv2_module
         self._numpy = numpy_module
         self._open = False
@@ -63,8 +63,12 @@ class NetworkCameraSource(CameraSource):
                 )
             self._open = True
 
-    def push_jpeg(self, sequence: int, payload: bytes) -> None:
-        item = (sequence, time.monotonic_ns(), payload)
+    def push_jpeg(
+        self, sequence: int, payload: bytes, rotation_degrees: int = 0
+    ) -> None:
+        if rotation_degrees not in (0, 90, 180, 270):
+            raise ValueError("rotation_degrees must be 0, 90, 180, or 270.")
+        item = (sequence, time.monotonic_ns(), rotation_degrees, payload)
         try:
             self._frames.put_nowait(item)
         except Full:
@@ -82,7 +86,7 @@ class NetworkCameraSource(CameraSource):
                 f"Android camera '{self.device.device_id}' is not running."
             )
         try:
-            sequence, timestamp_ns, payload = self._frames.get_nowait()
+            sequence, timestamp_ns, rotation_degrees, payload = self._frames.get_nowait()
         except Empty:
             return None
 
@@ -91,11 +95,19 @@ class NetworkCameraSource(CameraSource):
         image = cv2.imdecode(encoded, cv2.IMREAD_COLOR)
         if image is None:
             return None
+        if rotation_degrees:
+            rotation_codes = {
+                90: cv2.ROTATE_90_CLOCKWISE,
+                180: cv2.ROTATE_180,
+                270: cv2.ROTATE_90_COUNTERCLOCKWISE,
+            }
+            image = cv2.rotate(image, rotation_codes[rotation_degrees])
         return CameraFrame(
             camera_id=self.device.device_id,
             sequence=sequence,
             timestamp_ns=timestamp_ns,
             image=image,
+            rotation_degrees=0,
         )
 
     def close(self) -> None:
@@ -305,8 +317,9 @@ class AndroidCameraHub:
                 sequence = int(header["sequence"])
                 if sequence < 0:
                     raise ValueError("Android frame sequence cannot be negative.")
+                rotation_degrees = int(header.get("rotation_degrees", 0))
                 payload = self._receive_exact(client, payload_size)
-                source.push_jpeg(sequence, payload)
+                source.push_jpeg(sequence, payload, rotation_degrees)
         except (ConnectionError, OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
             pass
         finally:
