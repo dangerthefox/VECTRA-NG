@@ -48,6 +48,7 @@ def test_pose_detector_rejects_missing_image() -> None:
     with pytest.raises(ValueError, match="requires an image"):
         YoloPoseDetector(model=FakePoseModel([])).detect(image=None)
 
+
 def test_pose_detector_keeps_multiple_people_separate() -> None:
     pose = SimpleNamespace(
         xy=[
