@@ -71,7 +71,7 @@ class AndroidStreamReceiver:
         self.device_timeout_s = device_timeout_s
         self.frames: asyncio.Queue[VideoFrame] = asyncio.Queue(maxsize=queue_size)
         self.devices: dict[str, DeviceRecord] = {}
-        self._server: asyncio.AbstractServer | None = None
+        self._server: asyncio.Server | None = None
         self._udp_transport: asyncio.DatagramTransport | None = None
         self._closed = False
 
@@ -97,7 +97,7 @@ class AndroidStreamReceiver:
         transport, _ = await loop.create_datagram_endpoint(
             lambda: _TelemetryProtocol(self), local_addr=(self.host, self.udp_port)
         )
-        self._udp_transport = transport  # type: ignore[assignment]
+        self._udp_transport = transport
         _LOG.info(
             "Android receiver listening: TCP %s:%d, UDP %s:%d",
             self.host, self.bound_tcp_port, self.host, self.bound_udp_port,
@@ -181,7 +181,7 @@ class AndroidStreamReceiver:
                 header = json.loads(header_bytes.decode("utf-8"))
                 if not isinstance(header, dict):
                     raise ValueError("Frame header must be a JSON object")
-                device_id, frame = self._parse_frame_header(header, reader)
+                device_id, frame = await self._parse_frame_header(header, reader)
                 self._accept_frame(device_id, frame)
         except asyncio.IncompleteReadError:
             _LOG.info("Android camera connection closed: %s (%s)", device_id, peer)
