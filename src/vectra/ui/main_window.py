@@ -154,7 +154,7 @@ class CameraPage(QWidget):
         if importlib.util.find_spec("cv2") is None:
             self.camera_status.setText("OpenCV is required for camera preview.")
             return
-        import cv2
+        import cv2  # type: ignore[import-not-found]
 
         self.stop_preview()
         self._cv2 = cv2
@@ -390,8 +390,8 @@ class VectraMainWindow(QMainWindow):
         qbox.addWidget(QLabel("QUICK START"))
         qbox.addWidget(
             QLabel(
-                "1. Connect your cameras\\n2. Calibrate the room\\n"
-                "3. Verify synchronized observations\\n4. Enable output after pose validation"
+                "1. Connect your cameras\n2. Calibrate the room\n"
+                "3. Verify synchronized observations\n4. Enable output after pose validation"
             )
         )
         camera_button = QPushButton("Open camera setup  →")
