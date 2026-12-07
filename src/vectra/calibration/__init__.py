@@ -7,13 +7,14 @@ from vectra.calibration.aruco import (
     MultiDictionaryArucoDetector,
 )
 from vectra.calibration.extrinsics import estimate_camera_extrinsics
-from vectra.calibration.store import CalibrationStore
 from vectra.calibration.models import (
+    CalibrationProfile,
     CalibrationError,
     CameraExtrinsics,
     CameraIntrinsics,
     RoomMarkerDefinition,
 )
+from vectra.calibration.store import CalibrationStore
 
 __all__ = [
     "CalibrationStore",
