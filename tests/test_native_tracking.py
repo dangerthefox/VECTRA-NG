@@ -6,7 +6,12 @@ import pytest
 
 from vectra.cameras.base import CameraFrame
 from vectra.cameras.synchronization import FrameSynchronizer
-from vectra.calibration import CalibrationProfile, CameraExtrinsics, CameraIntrinsics
+from vectra.calibration import (
+    CalibrationProfile,
+    CameraExtrinsics,
+    CameraIntrinsics,
+    MarkerObservation,
+)
 from vectra.core.models import (
     CalibrationStatus,
     Keypoint2D,
@@ -140,7 +145,7 @@ def test_native_provider_starts_and_stops_worker() -> None:
 
 
 class FakeArucoDetector:
-    def detect(self, image: object) -> tuple[()]:
+    def detect(self, image: object) -> tuple[MarkerObservation, ...]:
         return ()
 
 
