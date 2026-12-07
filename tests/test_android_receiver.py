@@ -1,0 +1,82 @@
+import asyncio
+import json
+import struct
+
+from vectra.cameras.android_receiver import AndroidStreamReceiver
+from vectra.core.models import DeviceStatus
+
+
+def test_tcp_frame_is_received_and_exposed_as_video_frame():
+    async def scenario():
+        receiver = AndroidStreamReceiver(host="127.0.0.1", tcp_port=0, udp_port=0)
+        await receiver.start()
+        try:
+            reader, writer = await asyncio.open_connection("127.0.0.1", receiver.bound_tcp_port)
+            payload = b"fake-jpeg-frame"
+            header = {
+                "device_id": "phone_left",
+                "timestamp_ns": 123456,
+                "width": 640,
+                "height": 480,
+                "encoding": "jpeg",
+                "payload_size": len(payload),
+            }
+            encoded = json.dumps(header).encode()
+            writer.write(struct.pack("!4sI", b"VTRF", len(encoded)) + encoded + payload)
+            await writer.drain()
+            frame = await receiver.next_frame(timeout=1)
+            assert frame.camera_id == "phone_left"
+            assert frame.timestamp_ns == 123456
+            assert frame.width == 640
+            assert frame.height == 480
+            assert frame.payload == {"encoding": "jpeg", "data": payload}
+            health = receiver.device_health()
+            assert health[0].status is DeviceStatus.STREAMING
+            writer.close()
+            await writer.wait_closed()
+            await reader.read()
+        finally:
+            await receiver.close()
+
+    asyncio.run(scenario())
+
+
+def test_udp_telemetry_updates_device_health():
+    async def scenario():
+        receiver = AndroidStreamReceiver(host="127.0.0.1", tcp_port=0, udp_port=0)
+        await receiver.start()
+        try:
+            loop = asyncio.get_running_loop()
+            transport, _ = await loop.create_datagram_endpoint(
+                asyncio.DatagramProtocol,
+                remote_addr=("127.0.0.1", receiver.bound_udp_port),
+            )
+            transport.sendto(json.dumps({
+                "device_id": "phone_right", "state": "streaming", "fps": 29.8,
+                "battery": 87,
+            }).encode())
+            await asyncio.sleep(0.02)
+            health = receiver.device_health()
+            assert len(health) == 1
+            assert health[0].camera_id == "phone_right"
+            assert health[0].status is DeviceStatus.STREAMING
+            assert health[0].fps == 29.8
+            transport.close()
+        finally:
+            await receiver.close()
+
+    asyncio.run(scenario())
+
+
+def test_invalid_telemetry_is_ignored():
+    async def scenario():
+        receiver = AndroidStreamReceiver(host="127.0.0.1", tcp_port=0, udp_port=0)
+        await receiver.start()
+        try:
+            receiver.handle_telemetry(b"not-json", ("127.0.0.1", 1))
+            receiver.handle_telemetry(b'{"state":"streaming"}', ("127.0.0.1", 1))
+            assert receiver.device_health() == ()
+        finally:
+            await receiver.close()
+
+    asyncio.run(scenario())
