@@ -5,8 +5,6 @@ from typing import Any
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
-from vectra.cameras import CameraManager, OpenCVCameraSource, discover_local_cameras
-from vectra.cameras.base import CameraError, CameraUnavailableError
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -20,6 +18,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from vectra.cameras import CameraManager, OpenCVCameraSource, discover_local_cameras
+from vectra.cameras.base import CameraError, CameraUnavailableError
 
 APP_STYLE = """
 QMainWindow, QWidget#root { background: #0b0e14; color: #e8edf5; }
