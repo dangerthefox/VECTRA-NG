@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d14">
+  <meta name="description" content="VECTRA-NG is a modular camera-based motion-capture and VR tracking studio. Bring multiple cameras, calibration, body tracking, and VR output together.">
+  <meta property="og:title" content="VECTRA-NG — See movement differently">
+  <meta property="og:description" content="A modular camera-based motion-capture and VR tracking studio.">
+  <title>VECTRA-NG — Camera Tracking Studio</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="VECTRA-NG home">
+      <img src="assets/mark.svg" alt="" width="34" height="34">
+      <span>VECTRA<span class="brand-dash">—</span>NG</span>
+    </a>
+    <nav class="nav" aria-label="Main navigation">
+      <a href="#features">Features</a><a href="#workflow">How it works</a><a href="#roadmap">Roadmap</a><a href="https://github.com/dangerthefox/VECTRA-NG" target="_blank" rel="noreferrer">GitHub ↗</a>
+    </nav>
+    <a class="nav-cta" href="#download">Get VECTRA <span>↗</span></a>
+    <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+  </header>
+
+  <main id="top">
+    <section class="hero shell">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="pulse"></span> MODULAR MOTION CAPTURE · WINDOWS</div>
+        <h1>See movement<br><span>differently.</span></h1>
+        <p class="hero-lede">Turn cameras into a motion-capture system. VECTRA-NG brings multi-camera tracking, room calibration, body pose, and VR output into one studio.</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#download">Explore downloads <span>↓</span></a>
+          <a class="button button-quiet" href="https://github.com/dangerthefox/VECTRA-NG" target="_blank" rel="noreferrer">View source <span>↗</span></a>
+        </div>
+        <div class="hero-meta"><span><i></i> Open development</span><span>Windows-first</span><span>Camera-based</span></div>
+      </div>
+      <div class="hero-visual" aria-label="Illustration of the VECTRA-NG tracking studio">
+        <div class="visual-grid"></div>
+        <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+        <div class="tracking-label label-top"><span class="tiny-dot"></span> TRACKING FIELD <b>LIVE VIEW</b></div>
+        <div class="skeleton">
+          <div class="bone head"></div><div class="bone neck"></div><div class="bone torso"></div>
+          <div class="bone shoulder-left"></div><div class="bone shoulder-right"></div>
+          <div class="bone arm-left"></div><div class="bone arm-right"></div>
+          <div class="bone hip-left"></div><div class="bone hip-right"></div>
+          <div class="bone leg-left"></div><div class="bone leg-right"></div>
+          <div class="joint j1"></div><div class="joint j2"></div><div class="joint j3"></div><div class="joint j4"></div><div class="joint j5"></div><div class="joint j6"></div>
+        </div>
+        <div class="camera-node camera-a"><span>CAM 01</span><i></i></div><div class="camera-node camera-b"><span>CAM 02</span><i></i></div><div class="camera-node camera-c"><span>CAM 03</span><i></i></div>
+        <div class="visual-readout"><span>POSE FUSION</span><strong>3D</strong><small>CALIBRATED SPACE</small></div>
+        <div class="tracking-label label-bottom"><span class="tiny-dot"></span> VECTRA CORE <b>CAMERA NETWORK</b></div>
+      </div>
+    </section>
+
+    <section class="ticker"><div class="ticker-track"><span>CAMERA INPUT</span><b>✳</b><span>ROOM CALIBRATION</span><b>✳</b><span>POSE ESTIMATION</span><b>✳</b><span>3D FUSION</span><b>✳</b><span>VR OUTPUT</span><b>✳</b><span>CAMERA INPUT</span><b>✳</b><span>ROOM CALIBRATION</span><b>✳</b><span>POSE ESTIMATION</span><b>✳</b><span>3D FUSION</span><b>✳</b><span>VR OUTPUT</span></div></section>
+
+    <section class="section shell" id="features">
+      <div class="section-heading"><div><div class="eyebrow">01 / BUILT AS A SYSTEM</div><h2>One studio.<br><span>Many possibilities.</span></h2></div><p>VECTRA is designed around interchangeable modules, so cameras, tracking engines, calibration, and output can evolve without locking the whole project to one provider.</p></div>
+      <div class="feature-grid">
+        <article class="feature-card feature-large"><div class="feature-icon">⌗</div><div class="card-index">01 — INPUT</div><h3>Multi-camera vision</h3><p>Connect camera sources and build a synchronized view of your tracking space. The architecture is designed for multiple cameras, including phone-based clients.</p><div class="camera-illustration"><span class="cam cam1"></span><span class="cam cam2"></span><span class="cam cam3"></span><span class="cam-line"></span><span class="cam-center">3D</span></div></article>
+        <article class="feature-card"><div class="feature-icon">⌖</div><div class="card-index">02 — CALIBRATION</div><h3>Know your room</h3><p>Calibrate camera intrinsics and use measured ArUco room markers to establish camera positions in a shared world frame.</p><div class="marker-row"><span>DICT_4X4</span><span>DICT_6X6</span><span>WORLD FRAME</span></div></article>
+        <article class="feature-card"><div class="feature-icon">◎</div><div class="card-index">03 — TRACKING</div><h3>Native pose pipeline</h3><p>Build from image observations to body landmarks, fused 3D poses, smoothing, and tracker-oriented output.</p><div class="pose-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
+        <article class="feature-card"><div class="feature-icon">⇄</div><div class="card-index">04 — PROVIDERS</div><h3>Flexible by design</h3><p>Use VECTRA's native engine or connect an external provider such as Driver4VR. Provider switching is explicit to avoid duplicate tracker publishing.</p><div class="provider-pills"><span>VECTRA NATIVE</span><span>DRIVER4VR</span></div></article>
+        <article class="feature-card feature-wide"><div class="wide-copy"><div class="feature-icon">↗</div><div class="card-index">05 — OUTPUT</div><h3>From tracking space to VR</h3><p>Designed to route validated tracking data toward VRChat OSC and the broader VR tracking ecosystem. Output stays gated until calibration and pose-quality requirements are met.</p></div><div class="output-flow"><span>CAMERAS</span><b>→</b><span>VECTRA CORE</span><b>→</b><span>VR OUTPUT</span></div></article>
+      </div>
+    </section>
+
+    <section class="workflow-section" id="workflow"><div class="shell workflow-inner">
+      <div class="eyebrow">02 / THE PIPELINE</div><h2>From cameras<br>to coordinates.</h2>
+      <p class="workflow-intro">A transparent workflow helps you understand what the system knows—and when it is safe to send tracking data to your applications.</p>
+      <div class="steps">
+        <article><span>01</span><div class="step-line"></div><h3>Connect</h3><p>Discover cameras and verify that frames are arriving.</p></article>
+        <article><span>02</span><div class="step-line"></div><h3>Calibrate</h3><p>Measure camera optics and solve camera positions against room markers.</p></article>
+        <article><span>03</span><div class="step-line"></div><h3>Track & fuse</h3><p>Detect landmarks, synchronize observations, and estimate 3D pose.</p></article>
+        <article><span>04</span><div class="step-line"></div><h3>Publish</h3><p>Enable supported outputs only when tracking quality checks pass.</p></article>
+      </div>
+    </div></section>
+
+    <section class="section shell roadmap-section" id="roadmap">
+      <div class="section-heading"><div><div class="eyebrow">03 / IN DEVELOPMENT</div><h2>Built in the open.</h2></div><p>VECTRA-NG is actively being developed. The project site will grow alongside the software, with release notes and documentation linked directly to the source repository.</p></div>
+      <div class="roadmap-list">
+        <div><span class="status status-progress"></span><b>Core architecture & provider system</b><small>IN PROGRESS</small></div>
+        <div><span class="status status-progress"></span><b>Camera capture & synchronization</b><small>IN PROGRESS</small></div>
+        <div><span class="status status-done"></span><b>Calibration foundations & marker-based room pose</b><small>FOUNDATION ADDED</small></div>
+        <div><span class="status status-progress"></span><b>Native body tracking & pose fusion</b><small>IN PROGRESS</small></div>
+        <div><span class="status status-next"></span><b>Installer, stable releases & expanded output</b><small>UP NEXT</small></div>
+      </div>
+    </section>
+
+    <section class="download-section" id="download"><div class="shell download-inner">
+      <div class="download-copy"><div class="eyebrow"><span class="pulse"></span> GET THE PROJECT</div><h2>Ready to explore<br><span>what's possible?</span></h2><p>VECTRA-NG is currently in active development. Check the releases page for available builds, or follow the repository to help shape what comes next.</p><div class="download-actions"><a class="button button-primary" id="download-button" href="https://github.com/dangerthefox/VECTRA-NG/releases" target="_blank" rel="noreferrer">View releases <span>↗</span></a><a class="button button-quiet" href="https://github.com/dangerthefox/VECTRA-NG" target="_blank" rel="noreferrer">Star on GitHub <span>↗</span></a></div><p class="release-note" id="release-note">Checking the latest GitHub release…</p></div>
+      <div class="download-panel"><div class="panel-top"><span>VECTRA-NG / RELEASE CHANNEL</span><span class="panel-live">● ONLINE</span></div><div class="version-mark">V<span>—</span>NG</div><div class="panel-divider"></div><div class="panel-row"><span>PLATFORM</span><b>Windows 10 / 11</b></div><div class="panel-row"><span>CHANNEL</span><b>Early development</b></div><div class="panel-row"><span>LICENSE</span><b>See repository</b></div><div class="panel-foot">Builds and checksums will be published with tagged releases.</div></div>
+    </div></section>
+  </main>
+
+  <footer class="footer shell"><a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="28" height="28"><span>VECTRA<span class="brand-dash">—</span>NG</span></a><span>Camera-based motion capture, built in the open.</span><div><a href="https://github.com/dangerthefox/VECTRA-NG" target="_blank" rel="noreferrer">GitHub ↗</a><a href="https://github.com/dangerthefox/VECTRA-NG/issues" target="_blank" rel="noreferrer">Support ↗</a></div><p class="site-credit">VECTRA-NG is developed with OpenAI ChatGPT (GPT-6) as an AI coding contributor. ChatGPT has generated and revised substantial portions of the software codebase and this website under the direction of the project maintainer. <a href="https://github.com/dangerthefox/VECTRA-NG/blob/feat/hybrid-tracking-providers/docs/AI_CONTRIBUTIONS.md" target="_blank" rel="noreferrer">AI contribution details ↗</a></p></footer>
+  <script src="assets/site.js"></script>
+</body>
+</html>
