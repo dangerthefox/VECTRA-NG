@@ -79,7 +79,7 @@ The native foundation includes:
 
 The current subject selector refuses to guess when multiple people appear in
 one camera. Temporal filtering, cross-camera identity association, skeleton
-anatomical constraints, IK, and the full calibration wizard are still in progress. The native postprocessor now smooths joint positions over time and derives basic hip, chest, upper-arm, knee, and ankle tracker orientations.
+anatomical constraints, IK, and the full calibration wizard are still in progress. The native postprocessor smooths joint positions over time, derives hip/chest/limb tracker orientations, and can estimate headset position and rotation from a configured 4x4 ArUco marker using calibrated camera poses.
 
 ## Outputs and safety
 VRChat OSC tracker position messages are implemented behind
