@@ -83,11 +83,13 @@ constraints, IK, and the full calibration wizard are still in progress.
 
 ## Outputs and safety
 VRChat OSC tracker position messages are implemented behind
-`LiveOutputGate`. The gate requires valid calibration, synchronized 3D
-observations, positive quality, a timestamp no more than 250 ms old, and no
-more than 50 ms into the future. Tracker rotations are sent only when a
-keypoint contains a solved orientation; the current triangulation pipeline
-does not yet estimate all tracker orientations.
+`LiveOutputGate`. The adapter supports tracker IDs 1–8, optional head
+alignment, room-origin/yaw/scale transforms, and selecting a subset of
+trackers. The gate requires valid calibration, synchronized 3D observations,
+positive quality, a timestamp no more than 250 ms old, and no more than 50 ms
+into the future. Tracker rotations are sent only when a keypoint contains a
+solved orientation; the current triangulation pipeline does not yet estimate
+all tracker orientations. See [docs/VRCHAT_OSC.md](docs/VRCHAT_OSC.md).
 
 The room coordinate system must be aligned to the VRChat tracking space before
 enabling live output. SteamVR driver output and full output configuration are
