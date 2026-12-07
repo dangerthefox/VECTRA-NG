@@ -81,7 +81,7 @@ class YoloPoseDetector:
             raise ValueError("Pose detection requires an image.")
         results = self._get_model()(image, verbose=False)
         people: list[DetectedPerson] = []
-        for person_index, result in enumerate(results):
+        for result in results:
             pose = getattr(result, "keypoints", None)
             if pose is None:
                 continue
@@ -89,38 +89,36 @@ class YoloPoseDetector:
             if coordinates is None:
                 continue
             confidences = self._as_list(getattr(pose, "conf", None))
-            if not coordinates:
-                continue
-            person_coordinates = coordinates[0] if len(coordinates) == 1 else coordinates
-            person_confidences = (
-                confidences[0]
-                if confidences is not None and len(confidences) == 1
-                else confidences
-            )
-            keypoints: list[Keypoint2D] = []
-            for index, point in enumerate(person_coordinates):
-                if index >= len(self.KEYPOINT_NAMES) or len(point) < 2:
-                    continue
-                confidence = (
-                    float(person_confidences[index])
-                    if person_confidences is not None
-                    and index < len(person_confidences)
-                    else 1.0
+            for person_index, person_coordinates in enumerate(coordinates):
+                person_confidences = (
+                    confidences[person_index]
+                    if confidences is not None and person_index < len(confidences)
+                    else None
                 )
-                keypoints.append(
-                    Keypoint2D(
-                        name=self.KEYPOINT_NAMES[index],
-                        position=Vec2(float(point[0]), float(point[1])),
-                        confidence=confidence,
+                keypoints: list[Keypoint2D] = []
+                for index, point in enumerate(person_coordinates):
+                    if index >= len(self.KEYPOINT_NAMES) or len(point) < 2:
+                        continue
+                    confidence = (
+                        float(person_confidences[index])
+                        if person_confidences is not None
+                        and index < len(person_confidences)
+                        else 1.0
                     )
-                )
-            if keypoints:
-                people.append(
-                    DetectedPerson(
-                        person_index=person_index,
-                        keypoints=tuple(keypoints),
-                        confidence=sum(point.confidence for point in keypoints)
-                        / len(keypoints),
+                    keypoints.append(
+                        Keypoint2D(
+                            name=self.KEYPOINT_NAMES[index],
+                            position=Vec2(float(point[0]), float(point[1])),
+                            confidence=confidence,
+                        )
                     )
-                )
+                if keypoints:
+                    people.append(
+                        DetectedPerson(
+                            person_index=person_index,
+                            keypoints=tuple(keypoints),
+                            confidence=sum(point.confidence for point in keypoints)
+                            / len(keypoints),
+                        )
+                    )
         return tuple(people)
