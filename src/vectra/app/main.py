@@ -20,7 +20,7 @@ def main() -> int:
     except ImportError:
         print(
             "VECTRA-NG desktop UI is not installed. Run "
-            "`python -m pip install -e ".[ui]"`.",
+            'Run: python -m pip install -e ".[ui]"',
             file=sys.stderr,
         )
         return 2
