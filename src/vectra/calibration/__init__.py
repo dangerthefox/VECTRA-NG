@@ -7,6 +7,7 @@ from vectra.calibration.aruco import (
     MultiDictionaryArucoDetector,
 )
 from vectra.calibration.extrinsics import estimate_camera_extrinsics
+from vectra.calibration.intrinsics import ChessboardCalibrator
 from vectra.calibration.models import (
     CalibrationError,
     CalibrationProfile,
@@ -17,6 +18,7 @@ from vectra.calibration.models import (
 from vectra.calibration.store import CalibrationStore
 
 __all__ = [
+    "ChessboardCalibrator",
     "CalibrationStore",
     "CalibrationProfile",
     "CalibrationError",
