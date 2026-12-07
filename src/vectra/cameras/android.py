@@ -12,12 +12,13 @@ from vectra.cameras.base import (
     CameraDevice,
     CameraFrame,
     CameraNotRunningError,
+    CameraSource,
     CameraUnavailableError,
 )
 from vectra.cameras.manager import CameraManager
 
 
-class NetworkCameraSource:
+class NetworkCameraSource(CameraSource):
     """CameraSource-compatible queue for JPEG frames arriving over TCP."""
 
     def __init__(
