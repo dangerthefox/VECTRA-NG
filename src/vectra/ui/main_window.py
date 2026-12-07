@@ -6,7 +6,7 @@ from typing import Any
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from vectra.cameras import CameraManager, OpenCVCameraSource, discover_local_cameras
-from vectra.cameras.base import CameraUnavailableError
+from vectra.cameras.base import CameraError, CameraUnavailableError
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -170,7 +170,13 @@ class CameraPage(QWidget):
     def _read_frame(self) -> None:
         if self._active_camera_id is None or self._cv2 is None:
             return
-        frame = self._manager.read(self._active_camera_id)
+        try:
+            frame = self._manager.read(self._active_camera_id)
+        except CameraError as exc:
+            self._timer.stop()
+            self._active_camera_id = None
+            self.camera_status.setText(f"Camera error: {exc}")
+            return
         if frame is None:
             return
         rgb = self._cv2.cvtColor(frame.image, self._cv2.COLOR_BGR2RGB)
