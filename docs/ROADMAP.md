@@ -6,8 +6,9 @@
 
 ## Phase 1 — Device connectivity
 - [ ] OpenCV USB/IP capture implementation
-- [ ] Android client protocol and connection diagnostics
-- [ ] Device registry, reconnect policy, camera health telemetry
+- [x] Android frame ingestion and bounded low-latency frame queue
+- [x] Android TCP frame protocol, receiver, and connection diagnostics
+- [x] Multi-device registry, reconnect handling, and camera health telemetry
 
 ## Phase 2 — Calibration
 - [ ] Intrinsic calibration workflow
