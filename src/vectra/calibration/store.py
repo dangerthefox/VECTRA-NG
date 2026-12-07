@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 from vectra.calibration.models import (
     CalibrationError,
@@ -100,12 +99,15 @@ class CalibrationStore:
                     world_to_camera_rotation=tuple(
                         float(value) for value in item["world_to_camera_rotation"]
                     ),
-                    world_to_camera_translation_m=tuple(
-                        float(value)
-                        for value in item["world_to_camera_translation_m"]
+                    world_to_camera_translation_m=(
+                        float(item["world_to_camera_translation_m"][0]),
+                        float(item["world_to_camera_translation_m"][1]),
+                        float(item["world_to_camera_translation_m"][2]),
                     ),
-                    camera_position_world_m=tuple(
-                        float(value) for value in item["camera_position_world_m"]
+                    camera_position_world_m=(
+                        float(item["camera_position_world_m"][0]),
+                        float(item["camera_position_world_m"][1]),
+                        float(item["camera_position_world_m"][2]),
                     ),
                     reprojection_error_px=float(item["reprojection_error_px"]),
                     marker_ids=tuple(int(value) for value in item["marker_ids"]),
@@ -117,7 +119,11 @@ class CalibrationStore:
                     dictionary_name=item["dictionary_name"],
                     marker_id=int(item["marker_id"]),
                     corners_world_m=tuple(
-                        tuple(float(value) for value in point)
+                        (
+                            float(point[0]),
+                            float(point[1]),
+                            float(point[2]),
+                        )
                         for point in item["corners_world_m"]
                     ),
                 )
