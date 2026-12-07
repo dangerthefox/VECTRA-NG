@@ -104,13 +104,15 @@ class AppServices:
         profile = self.calibration_profile
         if profile is None or not profile.is_valid:
             raise AppServiceError("Load a valid room calibration profile first.")
-        camera_ids = self.camera_manager.camera_ids
+        calibrated_ids = set(profile.calibrated_camera_ids)
+        camera_ids = tuple(
+            camera_id
+            for camera_id in self.camera_manager.camera_ids
+            if camera_id in calibrated_ids
+        )
         if len(camera_ids) < 2:
-            raise AppServiceError("Connect at least two cameras before starting tracking.")
-        missing = set(camera_ids) - set(profile.calibrated_camera_ids)
-        if missing:
             raise AppServiceError(
-                "These connected cameras are not calibrated: " + ", ".join(sorted(missing))
+                "Connect at least two cameras that are included in the loaded calibration profile."
             )
 
         selected_model = Path(model_path or self.pose_model_path)
@@ -135,6 +137,7 @@ class AppServices:
             detector,
             fusion,
             target_fps=target_fps,
+            camera_ids=camera_ids,
         )
         provider = NativeTrackingProvider(engine)
         self.provider_registry.register(provider)
