@@ -77,7 +77,10 @@ class CalibrationPage(QWidget):
         root.addLayout(
             _heading(
                 "Room calibration",
-                "Capture camera intrinsics, then load a room profile with solved marker extrinsics.",
+                (
+                    "Capture camera intrinsics, then load a room profile with "
+                    "solved marker extrinsics."
+                ),
             )
         )
 
@@ -239,6 +242,8 @@ class CalibrationPage(QWidget):
         import cv2  # type: ignore[import-not-found]
 
         self._cv2 = cv2
+        if self._active_camera_id is not None:
+            self.stop_capture()
         calibrator = self._calibrators.get(camera_id)
         if calibrator is None:
             calibrator = ChessboardCalibrator(
@@ -303,7 +308,10 @@ class CalibrationPage(QWidget):
             )
         else:
             self.capture_status.setText(
-                "Chessboard not detected or view too similar. Change the board angle, distance, or image position."
+                (
+                    "Chessboard not detected or view too similar. Change the board "
+                    "angle, distance, or image position."
+                )
             )
 
     def reset_samples(self) -> None:
