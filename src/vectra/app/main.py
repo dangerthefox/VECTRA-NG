@@ -18,7 +18,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     receiver.add_argument("--tcp-port", type=int, default=8765, help="TCP video port")
     receiver.add_argument("--udp-port", type=int, default=5005, help="UDP telemetry port")
-    receiver.add_argument("--max-frame-mb", type=int, default=32, help="maximum frame payload size")
+    receiver.add_argument(
+        "--max-frame-mb", type=int, default=32, help="maximum frame payload size"
+    )
     receiver.add_argument(
         "--queue-size", type=int, default=8, help="number of recent frames to buffer"
     )
