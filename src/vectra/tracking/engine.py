@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from vectra.core.interfaces import VideoFrame
 from vectra.core.models import Pose3D
 from vectra.sync.synchronizer import FrameSynchronizer
 from vectra.vision.contracts import PoseDetector, PoseObservation
