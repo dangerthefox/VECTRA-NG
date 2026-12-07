@@ -852,6 +852,10 @@ class SettingsPage(QWidget):
         self.headset_marker_id_input = QSpinBox()
         self.headset_marker_id_input.setRange(0, 249)
         self.headset_marker_id_input.setValue(services.headset_marker_config.marker_id)
+        self.headset_dictionary_input.currentTextChanged.connect(
+            self._update_headset_marker_id_range
+        )
+        self._update_headset_marker_id_range()
         self.headset_marker_size_input = QDoubleSpinBox()
         self.headset_marker_size_input.setRange(20.0, 500.0)
         self.headset_marker_size_input.setDecimals(1)
@@ -886,6 +890,14 @@ class SettingsPage(QWidget):
         )
         root.addWidget(network)
         root.addStretch(1)
+
+    def _update_headset_marker_id_range(self) -> None:
+        maximum = (
+            49
+            if self.headset_dictionary_input.currentText() == "DICT_4X4_50"
+            else 249
+        )
+        self.headset_marker_id_input.setRange(0, maximum)
 
     def browse_model(self) -> None:
         path, _selected_filter = QFileDialog.getOpenFileName(
