@@ -1,5 +1,6 @@
 import pytest
 
+from vectra.core.models import Pose3D
 from vectra.providers.base import (
     ProviderCapabilities,
     ProviderState,
@@ -47,7 +48,7 @@ class FakeProvider(TrackingProvider):
             running=self.running,
         )
 
-    def latest_pose(self):
+    def latest_pose(self) -> Pose3D | None:
         return None
 
 
