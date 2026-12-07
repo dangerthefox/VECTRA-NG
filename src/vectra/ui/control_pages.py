@@ -3,7 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from threading import Thread
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QPointF, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from vectra.app.services import AppServiceError, AppServices
+from vectra.core.models import Pose3D
 
 
 def _panel() -> QFrame:
@@ -239,6 +241,97 @@ class ProvidersPage(QWidget):
         self.status_label.setText("\n".join(lines))
 
 
+class PosePreviewWidget(QWidget):
+    """Lightweight isometric preview of the current fused 3D joint positions."""
+
+    CONNECTIONS = (
+        ("left_shoulder", "right_shoulder"),
+        ("left_shoulder", "left_elbow"),
+        ("left_elbow", "left_wrist"),
+        ("right_shoulder", "right_elbow"),
+        ("right_elbow", "right_wrist"),
+        ("left_shoulder", "left_hip"),
+        ("right_shoulder", "right_hip"),
+        ("left_hip", "right_hip"),
+        ("left_hip", "left_knee"),
+        ("left_knee", "left_ankle"),
+        ("right_hip", "right_knee"),
+        ("right_knee", "right_ankle"),
+    )
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._pose: Pose3D | None = None
+        self.setMinimumHeight(420)
+        self.setObjectName("skeletonPreview")
+
+    def set_pose(self, pose: Pose3D | None) -> None:
+        self._pose = pose
+        self.update()
+
+    def paintEvent(self, event: object) -> None:
+        del event
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillRect(self.rect(), QColor("#10151d"))
+        painter.setPen(QPen(QColor("#273342"), 1))
+        for x in range(0, self.width(), 40):
+            painter.drawLine(x, 0, x, self.height())
+        for y in range(0, self.height(), 40):
+            painter.drawLine(0, y, self.width(), y)
+
+        if self._pose is None or not self._pose.keypoints:
+            painter.setPen(QColor("#8b9bad"))
+            painter.drawText(
+                self.rect(),
+                Qt.AlignmentFlag.AlignCenter,
+                "WAITING FOR A FRESH FUSED 3D POSE",
+            )
+            painter.end()
+            return
+
+        points = {item.name: item for item in self._pose.keypoints}
+        projected = {
+            name: (item.position.x - item.position.z * 0.35,
+                   item.position.y + (item.position.x + item.position.z) * 0.15)
+            for name, item in points.items()
+        }
+        min_x = min(point[0] for point in projected.values())
+        max_x = max(point[0] for point in projected.values())
+        min_y = min(point[1] for point in projected.values())
+        max_y = max(point[1] for point in projected.values())
+        span_x = max(max_x - min_x, 0.25)
+        span_y = max(max_y - min_y, 0.5)
+        scale = min((self.width() - 100) / span_x, (self.height() - 100) / span_y)
+        center_x = (min_x + max_x) / 2
+        screen_points = {
+            name: QPointF(
+                self.width() / 2 + (point[0] - center_x) * scale,
+                self.height() - 50 - (point[1] - min_y) * scale,
+            )
+            for name, point in projected.items()
+        }
+
+        painter.setPen(QPen(QColor("#25bce8"), 4))
+        for first, second in self.CONNECTIONS:
+            if first in screen_points and second in screen_points:
+                painter.drawLine(screen_points[first], screen_points[second])
+
+        for name, point in screen_points.items():
+            confidence = points[name].confidence
+            painter.setPen(QPen(QColor("#0b1118"), 1))
+            painter.setBrush(QColor("#48d5a4" if confidence >= 0.65 else "#e3b45e"))
+            painter.drawEllipse(point, 6, 6)
+
+        painter.setPen(QColor("#dce7f2"))
+        painter.drawText(
+            16,
+            26,
+            f"FUSED POSE  ·  {len(points)} JOINTS  ·  QUALITY {self._pose.quality:.2f}",
+        )
+        painter.end()
+
+
 class TrackingPage(QWidget):
     def __init__(self, services: AppServices) -> None:
         super().__init__()
@@ -254,6 +347,8 @@ class TrackingPage(QWidget):
         )
         card = _panel()
         layout = QVBoxLayout(card)
+        self.preview = PosePreviewWidget()
+        layout.addWidget(self.preview)
         self.pose_status = QLabel("No fused 3D pose available.")
         self.pose_status.setWordWrap(True)
         layout.addWidget(self.pose_status)
@@ -266,6 +361,7 @@ class TrackingPage(QWidget):
 
     def refresh_status(self) -> None:
         pose = self._services.tracking_manager.latest_pose()
+        self.preview.set_pose(pose)
         if pose is None:
             detail = "No fresh fused 3D pose available."
             if self._services.native_engine is not None:
