@@ -384,7 +384,10 @@ class VectraMainWindow(QMainWindow):
         self._pages.addWidget(self._simple_page(
             "Trackers",
             "Tracker layout and assignment",
-            "Body joint positions are available. Anatomical constraints and IK are still in progress.",
+            (
+                "Body joint positions are available. Anatomical constraints and "
+                "IK are still in progress."
+            ),
             (
                 "Head alignment", "Chest and hip", "Left / right upper arms",
                 "Left / right knees", "Left / right feet",
