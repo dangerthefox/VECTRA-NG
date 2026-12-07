@@ -168,6 +168,10 @@ class AndroidCameraHub:
         self._threads: set[Thread] = set()
 
     @property
+    def is_running(self) -> bool:
+        return self._listener is not None
+
+    @property
     def bound_port(self) -> int:
         if self._listener is None:
             return self.port
