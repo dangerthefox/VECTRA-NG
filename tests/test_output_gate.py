@@ -38,5 +38,28 @@ def test_valid_pose_reaches_adapter():
         quality=0.95,
     )
     output = FakeOutput()
-    LiveOutputGate().publish(pose, output)
+    LiveOutputGate().publish(pose, output, now_ns=10)
     assert output.received == [pose]
+
+def test_stale_pose_is_blocked() -> None:
+    pose = Pose3D(
+        timestamp_ns=1,
+        keypoints=(Keypoint3D("hip", Vec3(0, 0, 0), 0.95),),
+        calibration_status=CalibrationStatus.VALID,
+        synchronized=True,
+        quality=0.95,
+    )
+    with pytest.raises(OutputLockedError, match="stale"):
+        LiveOutputGate(max_pose_age_ms=100).publish(pose, FakeOutput(), now_ns=1_000_000_000)
+
+
+def test_future_pose_timestamp_is_blocked() -> None:
+    pose = Pose3D(
+        timestamp_ns=1_000_000_000,
+        keypoints=(Keypoint3D("hip", Vec3(0, 0, 0), 0.95),),
+        calibration_status=CalibrationStatus.VALID,
+        synchronized=True,
+        quality=0.95,
+    )
+    with pytest.raises(OutputLockedError, match="future"):
+        LiveOutputGate().publish(pose, FakeOutput(), now_ns=1)
