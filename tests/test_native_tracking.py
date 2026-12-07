@@ -123,3 +123,13 @@ def test_native_provider_exposes_engine_status_and_pose() -> None:
     assert provider.status().running is False
     assert provider.latest_pose() is None
     assert provider.capabilities.multi_camera
+
+def test_native_provider_starts_and_stops_worker() -> None:
+    provider = NativeTrackingProvider(engine())
+
+    provider.start()
+    assert provider.status().running
+    provider.stop()
+
+    assert not provider.status().running
+    assert provider.latest_pose() is None
