@@ -182,7 +182,7 @@ class AndroidStreamReceiver:
                 self._accept_frame(device_id, frame)
         except asyncio.IncompleteReadError:
             _LOG.info("Android camera connection closed: %s (%s)", device_id, peer)
-        except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        except ValueError as exc:
             _LOG.warning("Rejected Android stream from %s: %s", peer, exc)
             if device_id in self.devices:
                 self.devices[device_id].status = DeviceStatus.ERROR
