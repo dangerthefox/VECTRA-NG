@@ -102,11 +102,16 @@ class CameraManager:
                 runtime.last_frame_ns = frame.timestamp_ns
             return frame
 
-    def read_all(self) -> dict[str, CameraFrame]:
+    def read_all(
+        self, camera_ids: tuple[str, ...] | None = None
+    ) -> dict[str, CameraFrame]:
         frames: dict[str, CameraFrame] = {}
         with self._lock:
-            camera_ids = tuple(self._cameras)
-        for camera_id in camera_ids:
+            selected_ids = tuple(self._cameras) if camera_ids is None else camera_ids
+            missing = set(selected_ids) - set(self._cameras)
+            if missing:
+                raise KeyError("Unknown camera(s): " + ", ".join(sorted(missing)))
+        for camera_id in selected_ids:
             frame = self.read(camera_id)
             if frame is not None:
                 frames[camera_id] = frame
