@@ -13,6 +13,7 @@ from vectra.calibration import (
     CalibrationStore,
     CameraExtrinsics,
     CameraIntrinsics,
+    MultiDictionaryArucoDetector,
     RoomMarkerDefinition,
 )
 from vectra.cameras import AndroidCameraHub, CameraManager
@@ -27,6 +28,7 @@ from vectra.providers import (
     TrackingManager,
 )
 from vectra.tracking import PoseFusionEngine, YoloPoseDetector
+from vectra.tracking.headset import HeadsetMarkerConfig, HeadsetPoseEstimator
 from vectra.tracking.postprocessing import (
     CompositePoseProcessor,
     PoseSmoother,
@@ -48,6 +50,16 @@ class AppServices:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.settings_path = self.data_dir / "settings.json"
         self._settings = self._load_settings()
+        try:
+            self.headset_marker_config = HeadsetMarkerConfig(
+                dictionary_name=str(
+                    self._settings.get("headset_marker_dictionary", "DICT_4X4_50")
+                ),
+                marker_id=int(self._settings.get("headset_marker_id", 0)),
+                marker_size_m=float(self._settings.get("headset_marker_size_m", 0.1)),
+            )
+        except (TypeError, ValueError):
+            self.headset_marker_config = HeadsetMarkerConfig()
 
         self.camera_manager = CameraManager()
         self.android_hub = AndroidCameraHub(
@@ -262,6 +274,13 @@ class AppServices:
         self.calibration_profile = profile
         return profile
 
+    def save_headset_marker_config(self, config: HeadsetMarkerConfig) -> None:
+        self.headset_marker_config = config
+        self._settings["headset_marker_dictionary"] = config.dictionary_name
+        self._settings["headset_marker_id"] = config.marker_id
+        self._settings["headset_marker_size_m"] = config.marker_size_m
+        self._save_settings()
+
     def save_pose_model_path(self, model_path: str | Path) -> None:
         self.pose_model_path = str(model_path)
         self._settings["pose_model_path"] = self.pose_model_path
@@ -311,6 +330,10 @@ class AppServices:
             target_fps=target_fps,
             camera_ids=camera_ids,
             pose_processor=CompositePoseProcessor((PoseSmoother(), SkeletonSolver())),
+            calibration_profile=profile,
+            headset_pose_estimator=HeadsetPoseEstimator(),
+            headset_aruco_detector=MultiDictionaryArucoDetector(),
+            headset_marker_config=self.headset_marker_config,
         )
         provider = NativeTrackingProvider(engine)
         self.provider_registry.register(provider)
