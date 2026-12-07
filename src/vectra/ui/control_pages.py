@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from vectra.app.services import AppServiceError, AppServices
+from vectra.app.services import AppServices
 
 
 def _panel() -> QFrame:
