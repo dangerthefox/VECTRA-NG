@@ -307,6 +307,15 @@ class VectraMainWindow(QMainWindow):
         self.setStyleSheet(APP_STYLE)
         self._nav_buttons: list[QPushButton] = []
         self._pages = QStackedWidget()
+        self.camera_manager = CameraManager()
+        self.android_hub = AndroidCameraHub(self.camera_manager)
+        try:
+            self.android_hub.start()
+        except OSError as exc:
+            self.android_hub_error = str(exc)
+        else:
+            self.android_hub_error = ""
+        self.camera_page = CameraPage(self.camera_manager, self.android_hub)
         self._build_shell()
         self.navigate(0)
 
@@ -339,7 +348,10 @@ class VectraMainWindow(QMainWindow):
             self._nav_buttons.append(button)
             side.addWidget(button)
         side.addStretch(1)
-        status = QLabel("●  CORE ONLINE\n○  CAMERA ENGINE")
+        status = QLabel(
+            "●  CORE ONLINE\n"
+            + ("●  ANDROID HUB ONLINE" if not self.android_hub_error else "○  ANDROID HUB OFFLINE")
+        )
         status.setObjectName("muted")
         side.addWidget(status)
 
@@ -359,7 +371,6 @@ class VectraMainWindow(QMainWindow):
         top_layout.addWidget(system_state)
         content_layout.addWidget(topbar)
         self._pages.addWidget(self._dashboard_page())
-        self.camera_page = CameraPage()
         self._pages.addWidget(self.camera_page)
         self._pages.addWidget(self._calibration_page())
         self._pages.addWidget(self._tracking_page())
