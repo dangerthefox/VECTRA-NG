@@ -77,3 +77,19 @@ skew exceeds its configured limit (20 ms by default).
 When a phone disconnects, VECTRA-NG marks its camera source disconnected and
 removes it from the camera manager. Reconnect using the same `device_id` to
 register it again. A disconnected stream is never treated as a live camera.
+
+## Android client app
+
+The repository includes a CameraX phone client under `android-client/`. It
+shows a camera preview, connects to the desktop hub, compresses camera frames
+to JPEG, and streams them using this protocol.
+
+Build the debug APK with Java 17, Android SDK 35, and Gradle 8.9:
+
+```powershell
+gradle -p android-client :app:assembleDebug
+```
+
+The APK is written to
+`android-client/app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions
+also builds the APK and publishes it as the `vectra-camera-debug-apk` artifact.
