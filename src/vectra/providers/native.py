@@ -6,7 +6,12 @@ from threading import Event, RLock, Thread, current_thread
 from time import monotonic
 from typing import Protocol
 
-from vectra.calibration import CalibrationProfile, MultiDictionaryArucoDetector
+from vectra.calibration import (
+    CalibrationProfile,
+    CameraExtrinsics,
+    CameraIntrinsics,
+    MarkerObservation,
+)
 from vectra.cameras.manager import CameraManager
 from vectra.cameras.synchronization import FrameSynchronizer, SynchronizedFrameSet
 from vectra.core.models import Keypoint3D, Pose3D
@@ -18,7 +23,7 @@ from vectra.providers.base import (
 )
 from vectra.tracking.headset import (
     HeadsetMarkerConfig,
-    HeadsetPoseEstimator,
+    HeadsetPose,
     fuse_headset_poses,
 )
 from vectra.tracking.pose_detection import DetectedPerson
@@ -41,6 +46,21 @@ class PoseFuser(Protocol):
     ) -> Pose3D: ...
 
 
+class HeadsetMarkerDetector(Protocol):
+    def detect(self, image: object) -> tuple[MarkerObservation, ...]: ...
+
+
+class HeadsetEstimator(Protocol):
+    def estimate(
+        self,
+        camera_id: str,
+        observations: tuple[MarkerObservation, ...],
+        intrinsics: CameraIntrinsics,
+        extrinsics: CameraExtrinsics,
+        config: HeadsetMarkerConfig,
+    ) -> HeadsetPose | None: ...
+
+
 PersonSelector = Callable[
     [str, tuple[DetectedPerson, ...]], DetectedPerson | None
 ]
@@ -61,8 +81,8 @@ class NativeTrackingEngine:
         camera_ids: tuple[str, ...] | None = None,
         pose_processor: PoseProcessor | None = None,
         calibration_profile: CalibrationProfile | None = None,
-        headset_pose_estimator: HeadsetPoseEstimator | None = None,
-        headset_aruco_detector: MultiDictionaryArucoDetector | None = None,
+        headset_pose_estimator: HeadsetEstimator | None = None,
+        headset_aruco_detector: HeadsetMarkerDetector | None = None,
         headset_marker_config: HeadsetMarkerConfig | None = None,
     ) -> None:
         if target_fps <= 0:
