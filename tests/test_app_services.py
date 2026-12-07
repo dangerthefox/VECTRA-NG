@@ -7,6 +7,7 @@ import pytest
 
 from vectra.app.services import AppServiceError, AppServices
 from vectra.calibration import CameraExtrinsics, CameraIntrinsics, RoomMarkerDefinition
+from vectra.tracking.headset import HeadsetMarkerConfig
 
 
 def make_services(tmp_path: Path) -> AppServices:
@@ -117,5 +118,25 @@ def test_marker_layout_and_camera_drafts_build_persistent_room_profile(
         assert restored.marker_definitions == markers
         assert restored.marker_world_frame == "room-origin"
         assert restored.calibration_store.load("room-main").is_valid
+    finally:
+        restored.close()
+
+
+
+def test_headset_marker_config_is_persisted(tmp_path: Path) -> None:
+    services = make_services(tmp_path)
+    config = HeadsetMarkerConfig(
+        dictionary_name="DICT_4X4_50",
+        marker_id=23,
+        marker_size_m=0.12,
+    )
+    try:
+        services.save_headset_marker_config(config)
+    finally:
+        services.close()
+
+    restored = make_services(tmp_path)
+    try:
+        assert restored.headset_marker_config == config
     finally:
         restored.close()
