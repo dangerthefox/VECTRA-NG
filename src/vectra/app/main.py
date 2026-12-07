@@ -13,12 +13,18 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="store_true", help="show version and exit")
     subparsers = parser.add_subparsers(dest="command")
     receiver = subparsers.add_parser("receiver", help="listen for Android camera streams")
-    receiver.add_argument("--host", default="0.0.0.0", help="bind address (default: all interfaces)")
+    receiver.add_argument(
+        "--host", default="0.0.0.0", help="bind address (default: all interfaces)"
+    )
     receiver.add_argument("--tcp-port", type=int, default=8765, help="TCP video port")
     receiver.add_argument("--udp-port", type=int, default=5005, help="UDP telemetry port")
     receiver.add_argument("--max-frame-mb", type=int, default=32, help="maximum frame payload size")
-    receiver.add_argument("--queue-size", type=int, default=8, help="number of recent frames to buffer")
-    receiver.add_argument("--status-interval", type=float, default=2.0, help="diagnostic interval in seconds")
+    receiver.add_argument(
+        "--queue-size", type=int, default=8, help="number of recent frames to buffer"
+    )
+    receiver.add_argument(
+        "--status-interval", type=float, default=2.0, help="diagnostic interval in seconds"
+    )
     return parser
 
 
@@ -45,7 +51,7 @@ async def _run_receiver(args: argparse.Namespace) -> int:
         while not stop.is_set():
             try:
                 await asyncio.wait_for(stop.wait(), timeout=args.status_interval)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 pass
             for item in receiver.device_health():
                 print(
