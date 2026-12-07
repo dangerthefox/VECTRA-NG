@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from threading import Thread
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
@@ -149,6 +150,8 @@ class ProvidersPage(QWidget):
     def __init__(self, services: AppServices) -> None:
         super().__init__()
         self._services = services
+        self._operation_thread: Thread | None = None
+        self._operation_result: str | None = None
         root = QVBoxLayout(self)
         root.setContentsMargins(26, 22, 26, 22)
         root.setSpacing(16)
@@ -187,11 +190,25 @@ class ProvidersPage(QWidget):
         self.refresh_status()
 
     def start_native(self) -> None:
+        if self._operation_thread is not None and self._operation_thread.is_alive():
+            self.status_label.setText("Native tracking startup is already in progress.")
+            return
+        self._operation_result = None
+        self.status_label.setText("Loading pose model and starting native cameras…")
+        self._operation_thread = Thread(
+            target=self._start_native_worker,
+            name="vectra-ui-native-start",
+            daemon=True,
+        )
+        self._operation_thread.start()
+
+    def _start_native_worker(self) -> None:
         try:
             self._services.start_native_tracking()
         except Exception as exc:
-            self.status_label.setText(f"Native tracking could not start: {exc}")
-        self.refresh_status()
+            self._operation_result = f"Native tracking could not start: {exc}"
+        else:
+            self._operation_result = "VECTRA Native tracking started."
 
     def start_driver4vr(self) -> None:
         try:
@@ -201,10 +218,16 @@ class ProvidersPage(QWidget):
         self.refresh_status()
 
     def stop_provider(self) -> None:
+        if self._operation_thread is not None and self._operation_thread.is_alive():
+            self.status_label.setText("Wait for native startup to finish.")
+            return
         self._services.stop_tracking()
         self.refresh_status()
 
     def refresh_status(self) -> None:
+        if self._operation_result is not None:
+            self.status_label.setText(self._operation_result)
+            self._operation_result = None
         lines = [f"Active provider: {self._services.active_provider_id or 'none'}"]
         statuses = self._services.provider_statuses()
         if self._services.native_provider is None:
