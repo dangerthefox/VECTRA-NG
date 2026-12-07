@@ -186,10 +186,14 @@ class AndroidCameraHub:
         if self._listener is not None:
             return
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        listener.bind((self.host, self.port))
-        listener.listen()
-        listener.settimeout(0.5)
+        try:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind((self.host, self.port))
+            listener.listen()
+            listener.settimeout(0.5)
+        except OSError:
+            listener.close()
+            raise
         self._listener = listener
         self._stop_event.clear()
         self._accept_thread = Thread(
@@ -252,6 +256,8 @@ class AndroidCameraHub:
             hello = json.loads(self._receive_line(client))
             if not isinstance(hello, dict) or hello.get("type") != "hello":
                 raise ValueError("Expected Android camera hello handshake.")
+            if int(hello.get("protocol_version", 0)) != self.PROTOCOL_VERSION:
+                raise ValueError("Unsupported Android camera protocol version.")
             if self.auth_token is not None and hello.get("token") != self.auth_token:
                 raise ValueError("Android camera authentication failed.")
             device_id = str(hello.get("device_id", "")).strip()
@@ -290,12 +296,15 @@ class AndroidCameraHub:
                 header = json.loads(self._receive_exact(client, header_length))
                 if not isinstance(header, dict):
                     raise ValueError("Android frame header must be a JSON object.")
-                if header.get("encoding", "jpeg").lower() not in ("jpeg", "jpg"):
+                encoding = header.get("encoding", "jpeg")
+                if not isinstance(encoding, str) or encoding.lower() not in ("jpeg", "jpg"):
                     raise ValueError("Only JPEG Android camera frames are supported.")
                 payload_size = int(header["payload_size"])
                 if not 1 <= payload_size <= self.max_payload_bytes:
                     raise ValueError("Android frame payload size is invalid.")
                 sequence = int(header["sequence"])
+                if sequence < 0:
+                    raise ValueError("Android frame sequence cannot be negative.")
                 payload = self._receive_exact(client, payload_size)
                 source.push_jpeg(sequence, payload)
         except (ConnectionError, OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
