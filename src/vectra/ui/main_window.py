@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib.util
-import os
 from typing import Any
 
 from PySide6.QtCore import Qt, QTimer
@@ -20,6 +19,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from vectra.app.services import AppServices
+from vectra.ui.control_pages import (
+    CalibrationPage,
+    OutputPage,
+    ProvidersPage,
+    SettingsPage,
+    TrackingPage,
+)
 from vectra.cameras import (
     AndroidCameraHub,
     CameraManager,
@@ -311,17 +318,10 @@ class VectraMainWindow(QMainWindow):
         self.setStyleSheet(APP_STYLE)
         self._nav_buttons: list[QPushButton] = []
         self._pages = QStackedWidget()
-        self.camera_manager = CameraManager()
-        self.android_hub = AndroidCameraHub(
-            self.camera_manager,
-            auth_token=os.environ.get("VECTRA_CAMERA_TOKEN"),
-        )
-        try:
-            self.android_hub.start()
-        except OSError as exc:
-            self.android_hub_error = str(exc)
-        else:
-            self.android_hub_error = ""
+        self.services = AppServices()
+        self.camera_manager = self.services.camera_manager
+        self.android_hub = self.services.android_hub
+        self.android_hub_error = self.services.android_hub_error
         self.camera_page = CameraPage(self.camera_manager, self.android_hub)
         self._build_shell()
         self.navigate(0)
@@ -379,40 +379,20 @@ class VectraMainWindow(QMainWindow):
         content_layout.addWidget(topbar)
         self._pages.addWidget(self._dashboard_page())
         self._pages.addWidget(self.camera_page)
-        self._pages.addWidget(self._calibration_page())
-        self._pages.addWidget(self._tracking_page())
+        self._pages.addWidget(CalibrationPage(self.services))
+        self._pages.addWidget(TrackingPage(self.services))
         self._pages.addWidget(self._simple_page(
-            "Trackers", "Tracker layout and assignment", 
-            "Tracker roles will become configurable when the native skeleton solver is connected.",
+            "Trackers",
+            "Tracker layout and assignment",
+            "Body joint positions are available. Anatomical constraints and IK are still in progress.",
             (
-                "Head", "Chest", "Waist", "Left / right elbows",
+                "Head alignment", "Chest and hip", "Left / right upper arms",
                 "Left / right knees", "Left / right feet",
             ),
         ))
-        self._pages.addWidget(self._simple_page(
-            "Providers", "Choose the tracking engine",
-            "Provider lifecycle foundation is available. Pose ingestion is not yet connected.",
-            (
-                "VECTRA Native  ·  Engine under construction",
-                "Driver4VR  ·  Optional external provider",
-            ),
-        ))
-        self._pages.addWidget(self._simple_page(
-            "Output", "VR runtime and OSC connections",
-            (
-                "Live publishing stays locked until a fresh synchronized 3D pose "
-                "and valid room calibration exist."
-            ),
-            ("VRChat OSC  ·  Not connected", "SteamVR  ·  Adapter not connected",),
-        ))
-        self._pages.addWidget(self._simple_page(
-            "Settings", "Application preferences",
-            "Configuration profiles and hardware tuning will be added here.",
-            (
-                "Camera preferences", "Tracking quality",
-                "Network and Android devices", "Performance and diagnostics",
-            ),
-        ))
+        self._pages.addWidget(ProvidersPage(self.services))
+        self._pages.addWidget(OutputPage(self.services))
+        self._pages.addWidget(SettingsPage(self.services))
         content_layout.addWidget(self._pages, 1)
         layout.addWidget(sidebar)
         layout.addWidget(content, 1)
@@ -592,5 +572,5 @@ class VectraMainWindow(QMainWindow):
 
     def closeEvent(self, event: Any) -> None:
         self.camera_page.stop_preview()
-        self.android_hub.stop()
+        self.services.close()
         super().closeEvent(event)
