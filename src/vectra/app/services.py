@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from vectra.calibration import CalibrationProfile, CalibrationStore
+from vectra.calibration import CalibrationProfile, CalibrationStore, CameraIntrinsics
 from vectra.cameras import AndroidCameraHub, CameraManager
 from vectra.cameras.synchronization import FrameSynchronizer
 from vectra.outputs import LiveOutputController, TrackingSpaceTransform, VRChatOSCOutput
@@ -55,6 +57,8 @@ class AppServices:
 
         self.calibration_store = CalibrationStore(self.data_dir / "calibrations")
         self.calibration_profile: CalibrationProfile | None = None
+        self.intrinsics_draft_dir = self.data_dir / "calibration-drafts"
+        self.intrinsics_drafts = self._load_intrinsics_drafts()
         self.pose_model_path = str(self._settings.get("pose_model_path", ""))
 
         self.provider_registry = ProviderRegistry()
@@ -94,6 +98,37 @@ class AppServices:
             )
         self.calibration_profile = profile
         return profile
+
+    def save_intrinsics_draft(self, intrinsics: CameraIntrinsics) -> None:
+        self.intrinsics_draft_dir.mkdir(parents=True, exist_ok=True)
+        self.intrinsics_drafts[intrinsics.camera_id] = intrinsics
+        safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", intrinsics.camera_id)
+        destination = self.intrinsics_draft_dir / f"{safe_id}.json"
+        temporary = destination.with_suffix(".json.tmp")
+        temporary.write_text(
+            json.dumps(asdict(intrinsics), indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        temporary.replace(destination)
+
+    def _load_intrinsics_drafts(self) -> dict[str, CameraIntrinsics]:
+        drafts: dict[str, CameraIntrinsics] = {}
+        if not self.intrinsics_draft_dir.exists():
+            return drafts
+        for path in self.intrinsics_draft_dir.glob("*.json"):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    continue
+                data["camera_matrix"] = tuple(data["camera_matrix"])
+                data["distortion_coefficients"] = tuple(
+                    data["distortion_coefficients"]
+                )
+                intrinsics = CameraIntrinsics(**data)
+            except (OSError, KeyError, TypeError, ValueError):
+                continue
+            drafts[intrinsics.camera_id] = intrinsics
+        return drafts
 
     def save_pose_model_path(self, model_path: str | Path) -> None:
         self.pose_model_path = str(model_path)
