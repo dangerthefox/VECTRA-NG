@@ -7,6 +7,7 @@ from vectra.calibration.aruco import (
     MultiDictionaryArucoDetector,
 )
 from vectra.calibration.extrinsics import estimate_camera_extrinsics
+from vectra.calibration.store import CalibrationStore
 from vectra.calibration.models import (
     CalibrationError,
     CameraExtrinsics,
@@ -15,6 +16,8 @@ from vectra.calibration.models import (
 )
 
 __all__ = [
+    "CalibrationStore",
+    "CalibrationProfile",
     "CalibrationError",
     "CameraExtrinsics",
     "CameraIntrinsics",
