@@ -20,13 +20,6 @@ from PySide6.QtWidgets import (
 )
 
 from vectra.app.services import AppServices
-from vectra.ui.control_pages import (
-    CalibrationPage,
-    OutputPage,
-    ProvidersPage,
-    SettingsPage,
-    TrackingPage,
-)
 from vectra.cameras import (
     AndroidCameraHub,
     CameraManager,
@@ -34,6 +27,13 @@ from vectra.cameras import (
     discover_local_cameras,
 )
 from vectra.cameras.base import CameraError, CameraUnavailableError
+from vectra.ui.control_pages import (
+    CalibrationPage,
+    OutputPage,
+    ProvidersPage,
+    SettingsPage,
+    TrackingPage,
+)
 
 APP_STYLE = """
 QMainWindow, QWidget#root { background: #0b0e14; color: #e8edf5; }
