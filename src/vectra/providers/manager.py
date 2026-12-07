@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from vectra.core.models import Pose3D
 from vectra.providers.base import (
     ProviderStatus,
     ProviderUnavailableError,
@@ -74,7 +75,7 @@ class TrackingManager:
             provider.stop()
         self._active_provider_id = None
 
-    def latest_pose(self):
+    def latest_pose(self) -> Pose3D | None:
         provider = self.active_provider
         if provider is None:
             return None
