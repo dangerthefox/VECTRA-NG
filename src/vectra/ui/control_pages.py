@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 from threading import Thread
 from typing import Any
@@ -23,7 +24,12 @@ from PySide6.QtWidgets import (
 )
 
 from vectra.app.services import AppServiceError, AppServices
-from vectra.calibration import ChessboardCalibrator
+from vectra.calibration import (
+    ChessboardCalibrator,
+    MultiDictionaryArucoDetector,
+    RoomMarkerDefinition,
+    estimate_camera_extrinsics,
+)
 from vectra.cameras import OpenCVCameraSource, discover_local_cameras
 from vectra.cameras.base import CameraError, CameraFrame, CameraUnavailableError
 from vectra.core.models import Pose3D
@@ -57,6 +63,7 @@ class CalibrationPage(QWidget):
         self._latest_frame: CameraFrame | None = None
         self._calibrator: ChessboardCalibrator | None = None
         self._calibrators: dict[str, ChessboardCalibrator] = {}
+        self._aruco_detector = MultiDictionaryArucoDetector()
         self._capture_timer = QTimer(self)
         self._capture_timer.setInterval(33)
         self._capture_timer.timeout.connect(self._read_calibration_frame)
@@ -100,6 +107,14 @@ class CalibrationPage(QWidget):
         controls.addWidget(stop)
         controls.addWidget(reset)
         capture_layout.addLayout(controls)
+        marker_controls = QHBoxLayout()
+        load_markers = QPushButton("Load room marker layout…")
+        load_markers.clicked.connect(self.import_marker_layout)
+        solve_extrinsics = QPushButton("Solve camera room pose")
+        solve_extrinsics.clicked.connect(self.solve_extrinsics)
+        marker_controls.addWidget(load_markers)
+        marker_controls.addWidget(solve_extrinsics)
+        capture_layout.addLayout(marker_controls)
 
         self.capture_preview = QLabel(
             "Start a camera to view the 9 × 6 inner-corner chessboard (24 mm squares)."
@@ -122,11 +137,27 @@ class CalibrationPage(QWidget):
         self.draft_status.setObjectName("muted")
         self.draft_status.setWordWrap(True)
         capture_layout.addWidget(self.draft_status)
+        self.marker_status = QLabel(
+            f"{len(self._services.marker_definitions)} room marker definition(s) loaded."
+        )
+        self.marker_status.setObjectName("muted")
+        self.marker_status.setWordWrap(True)
+        capture_layout.addWidget(self.marker_status)
         root.addWidget(capture_card)
 
         profile_card = _panel()
         profile_layout = QVBoxLayout(profile_card)
-        profile_layout.addWidget(QLabel("2 · ROOM PROFILE"))
+        profile_layout.addWidget(QLabel("3 · ROOM PROFILE"))
+        profile_form = QFormLayout()
+        self.profile_id_input = QLineEdit("room-main")
+        self.world_frame_input = QLineEdit(self._services.marker_world_frame)
+        profile_form.addRow("Profile ID", self.profile_id_input)
+        profile_form.addRow("World frame", self.world_frame_input)
+        profile_layout.addLayout(profile_form)
+        create_profile = QPushButton("Build profile from solved cameras")
+        create_profile.setObjectName("primary")
+        create_profile.clicked.connect(self.create_profile)
+        profile_layout.addWidget(create_profile)
         row = QHBoxLayout()
         self.profile_select = QComboBox()
         refresh = QPushButton("Refresh profiles")
@@ -321,6 +352,94 @@ class CalibrationPage(QWidget):
                 "No saved profiles found. Import a complete profile after solving room extrinsics."
             )
 
+    def import_marker_layout(self) -> None:
+        source, _selected_filter = QFileDialog.getOpenFileName(
+            self,
+            "Load room marker layout",
+            str(Path.home()),
+            "Room marker layouts (*.json);;All files (*.*)",
+        )
+        if not source:
+            return
+        try:
+            payload = json.loads(Path(source).read_text(encoding="utf-8"))
+            items = payload.get("markers", []) if isinstance(payload, dict) else payload
+            definitions = tuple(
+                RoomMarkerDefinition(
+                    dictionary_name=str(item["dictionary_name"]),
+                    marker_id=int(item["marker_id"]),
+                    corners_world_m=tuple(
+                        (float(point[0]), float(point[1]), float(point[2]))
+                        for point in item["corners_world_m"]
+                    ),
+                )
+                for item in items
+            )
+            world_frame = (
+                str(payload.get("world_frame", "room-origin"))
+                if isinstance(payload, dict)
+                else "room-origin"
+            )
+            self._services.save_marker_definitions(definitions, world_frame)
+        except Exception as exc:
+            self.marker_status.setText(f"Marker layout import failed: {exc}")
+            return
+        self.world_frame_input.setText(world_frame)
+        self.marker_status.setText(
+            f"Loaded {len(definitions)} room markers in world frame '{world_frame}'."
+        )
+
+    def solve_extrinsics(self) -> None:
+        camera_id = self._active_camera_id
+        if camera_id is None or self._latest_frame is None:
+            self.marker_status.setText("Start the selected camera before solving its room pose.")
+            return
+        intrinsics = self._services.intrinsics_drafts.get(camera_id)
+        if intrinsics is None:
+            self.marker_status.setText(
+                f"Solve intrinsics for {camera_id} before solving its room pose."
+            )
+            return
+        if not self._services.marker_definitions:
+            self.marker_status.setText("Load a room marker layout first.")
+            return
+        try:
+            observations = self._aruco_detector.detect(self._latest_frame.image)
+            extrinsics = estimate_camera_extrinsics(
+                camera_id,
+                observations,
+                self._services.marker_definitions,
+                intrinsics,
+            )
+            self._services.save_extrinsics_draft(extrinsics)
+        except Exception as exc:
+            self.marker_status.setText(f"Room pose solve failed: {exc}")
+            return
+        self.marker_status.setText(
+            f"{camera_id}: camera position "
+            f"{tuple(round(value, 3) for value in extrinsics.camera_position_world_m)} m · "
+            f"RMS {extrinsics.reprojection_error_px:.3f} px · "
+            f"markers {extrinsics.marker_ids}"
+        )
+        self._refresh_draft_status()
+
+    def create_profile(self) -> None:
+        profile_id = self.profile_id_input.text().strip()
+        world_frame = self.world_frame_input.text().strip()
+        try:
+            profile = self._services.create_calibration_profile(profile_id, world_frame)
+        except Exception as exc:
+            self.profile_status.setText(f"Could not build room profile: {exc}")
+            return
+        self.refresh_profiles()
+        self.profile_select.setCurrentIndex(
+            self.profile_select.findData(profile.profile_id)
+        )
+        self.profile_status.setText(
+            f"Saved valid profile {profile.profile_id} for "
+            f"{len(profile.calibrated_camera_ids)} cameras."
+        )
+
     def import_profile(self) -> None:
         source, _selected_filter = QFileDialog.getOpenFileName(
             self,
@@ -366,10 +485,14 @@ class CalibrationPage(QWidget):
             self.draft_status.setText("No intrinsic drafts saved yet.")
             return
         lines = [
-            f"{camera_id}: RMS {result.reprojection_error_px:.3f} px"
+            f"Intrinsics · {camera_id}: RMS {result.reprojection_error_px:.3f} px"
             for camera_id, result in sorted(self._services.intrinsics_drafts.items())
         ]
-        self.draft_status.setText("Saved camera intrinsics\n" + "\n".join(lines))
+        lines.extend(
+            f"Extrinsics · {camera_id}: RMS {result.reprojection_error_px:.3f} px"
+            for camera_id, result in sorted(self._services.extrinsics_drafts.items())
+        )
+        self.draft_status.setText("Saved camera calibration drafts\n" + "\n".join(lines))
 
     def closeEvent(self, event: Any) -> None:
         self.stop_capture()
