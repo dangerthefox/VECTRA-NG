@@ -16,11 +16,14 @@ from vectra.tracking.triangulation import (
 __all__ = [
     "PoseFusionEngine",
     "PoseFusionError",
+    "CompositePoseProcessor",
     "DetectedPerson",
     "PoseModelUnavailableError",
+    "PoseSmoother",
     "YoloPoseDetector",
     "ImageKeypointObservation",
     "TriangulatedKeypoint",
+    "SkeletonSolver",
     "TriangulationError",
     "triangulate_keypoint",
 ]
