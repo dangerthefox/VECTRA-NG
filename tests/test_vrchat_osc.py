@@ -11,7 +11,11 @@ from vectra.core.models import (
     Vec3,
 )
 from vectra.core.output_gate import LiveOutputGate
-from vectra.outputs.vrchat_osc import VRChatOSCOutput, encode_osc_vector3
+from vectra.outputs.vrchat_osc import (
+    TrackingSpaceTransform,
+    VRChatOSCOutput,
+    encode_osc_vector3,
+)
 
 
 class FakeTransport:
@@ -117,3 +121,35 @@ def test_vrchat_output_validates_destination_and_closes_transport() -> None:
     output = VRChatOSCOutput(transport_factory=lambda: transport)
     output.close()
     assert transport.closed
+
+def test_tracking_space_transform_applies_origin_yaw_and_scale() -> None:
+    transform = TrackingSpaceTransform(
+        origin=Vec3(1.0, 0.0, 0.0),
+        yaw_degrees=90.0,
+        scale=2.0,
+    )
+
+    position = transform.position(Vec3(1.0, 0.0, 1.0))
+    orientation = transform.orientation(Vec3(0.0, 10.0, 0.0))
+
+    assert position.x == pytest.approx(2.0)
+    assert position.y == 0.0
+    assert position.z == pytest.approx(0.0)
+    assert orientation.y == 100.0
+
+
+def test_vrchat_output_sends_optional_head_alignment_position() -> None:
+    transport = FakeTransport()
+    output = VRChatOSCOutput(transport_factory=lambda: transport)
+    pose = valid_pose(
+        (
+            Keypoint3D("head", Vec3(0.0, 1.7, 0.0), 0.9),
+        )
+    )
+
+    output.publish(pose)
+
+    assert len(transport.messages) == 1
+    assert read_osc_string(transport.messages[0][0])[0] == (
+        "/tracking/trackers/head/position"
+    )
