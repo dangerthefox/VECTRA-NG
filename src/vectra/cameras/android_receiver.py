@@ -152,9 +152,12 @@ class AndroidStreamReceiver:
         record = self.devices.setdefault(device_id, DeviceRecord(device_id=device_id))
         record.last_seen_ns = time.monotonic_ns()
         state = message.get("state", "connected")
-        record.status = DeviceStatus.STREAMING if state in ("streaming", "connected") else (
-            DeviceStatus.DISCONNECTED if state in ("disconnected", "stopped") else DeviceStatus.DEGRADED
-        )
+        if state in ("streaming", "connected"):
+            record.status = DeviceStatus.STREAMING
+        elif state in ("disconnected", "stopped"):
+            record.status = DeviceStatus.DISCONNECTED
+        else:
+            record.status = DeviceStatus.DEGRADED
         fps = message.get("fps", 0.0)
         if isinstance(fps, (int, float)) and 0 <= fps < 1000:
             record.reported_fps = float(fps)
@@ -190,8 +193,9 @@ class AndroidStreamReceiver:
         except (ConnectionError, OSError) as exc:
             _LOG.info("Android stream disconnected from %s: %s", peer, exc)
         finally:
-            if device_id in self.devices and self.devices[device_id].status is not DeviceStatus.ERROR:
-                self.devices[device_id].status = DeviceStatus.DISCONNECTED
+            record = self.devices.get(device_id)
+            if record is not None and record.status is not DeviceStatus.ERROR:
+                record.status = DeviceStatus.DISCONNECTED
             writer.close()
             try:
                 await writer.wait_closed()
