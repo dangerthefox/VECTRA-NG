@@ -337,7 +337,9 @@ class MainActivity : ComponentActivity() {
                     if (streaming) {
                         val buffer = image.planes.firstOrNull()?.buffer
                         if (buffer != null) {
-                            jpeg = ByteArray(buffer.remaining()).also(buffer::get)
+                            val bytes = ByteArray(buffer.remaining())
+                            buffer.get(bytes)
+                            jpeg = bytes
                             width = image.width
                             height = image.height
                         }
