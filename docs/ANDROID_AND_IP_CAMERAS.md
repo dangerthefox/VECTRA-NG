@@ -27,6 +27,17 @@ An Android IP camera app can be used instead of the VECTRA Camera app:
 
 Keep the phone and PC on the same LAN. The IP camera stream must be reachable from the PC; use the app's actual MJPEG URL if it differs. Basic-authenticated MJPEG URLs can be configured through the source API; the camera page currently accepts a URL only.
 
+## HTTPS certificate fingerprint approval
+
+For HTTPS MJPEG URLs with a self-signed or otherwise untrusted certificate, VECTRA reads the server certificate and displays its SHA-256 fingerprint. The user must explicitly choose **Accept fingerprint** or **Reject**.
+
+- Accepting trusts only that exact certificate fingerprint for that camera source during the current VECTRA app session.
+- On the accepted connection, VECTRA checks the peer certificate against the approved SHA-256 fingerprint before reading video.
+- If the certificate changes, the connection is rejected instead of silently trusting the replacement.
+- Rejecting leaves the stream disconnected.
+- The fingerprint is shown in uppercase hexadecimal. Compare it with a fingerprint obtained through a trusted, separate channel when possible.
+- This is certificate pinning, not a way to make an unknown server safe. Only accept certificates belonging to a camera/server you control or otherwise trust.
+
 ## Notes
 
 - Use a different camera ID for every phone/source.
