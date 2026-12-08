@@ -217,9 +217,9 @@ class CameraPage(QWidget):
         diagnostics_layout = QVBoxLayout(diagnostics_panel)
         diagnostics_title = QLabel("LIVE CAMERA DIAGNOSTICS")
         diagnostics_layout.addWidget(diagnostics_title)
-        self.diagnostics_table = QTableWidget(0, 6)
+        self.diagnostics_table = QTableWidget(0, 8)
         self.diagnostics_table.setHorizontalHeaderLabels(
-            ["Camera", "Type", "Status", "FPS", "Frame age", "Dropped"]
+            ["Camera", "Type", "Status", "FPS", "Resolution", "Frame age", "Dropped", "Details"]
         )
         self.diagnostics_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.diagnostics_table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
@@ -271,11 +271,7 @@ class CameraPage(QWidget):
     @staticmethod
     def _safe_profile_url(url: str) -> str:
         parsed = urlsplit(url)
-        if parsed.username is None and parsed.password is None:
-            return url
-        host = parsed.hostname or ""
-        if parsed.port is not None:
-            host = f"{host}:{parsed.port}"
+        host = parsed.netloc.rsplit("@", 1)[-1]
         safe_query = urlencode(
             [
                 (key, value)
@@ -402,8 +398,10 @@ class CameraPage(QWidget):
                 item.backend,
                 item.status.upper(),
                 f"{item.fps:.1f}" if item.fps > 0 else "—",
+                item.resolution,
                 f"{item.frame_age_ms:.0f} ms" if item.frame_age_ms is not None else "—",
                 str(item.dropped_frames),
+                item.detail,
             )
             for column, value in enumerate(values):
                 cell = QTableWidgetItem(value)
