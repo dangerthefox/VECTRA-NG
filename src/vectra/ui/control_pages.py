@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QPlainTextEdit,
     QPushButton,
     QSpinBox,
     QSizePolicy,
@@ -203,7 +202,6 @@ class CalibrationPage(QWidget):
         marker_actions.addWidget(add_marker)
         marker_actions.addWidget(update_marker)
         marker_actions.addWidget(remove_marker)
-        marker_file_actions = QHBoxLayout()
         import_markers = QPushButton("Import JSON…")
         import_markers.clicked.connect(self.import_marker_layout)
         apply_markers = QPushButton("Apply & save layout")
@@ -215,7 +213,6 @@ class CalibrationPage(QWidget):
         marker_actions.addWidget(apply_markers)
         marker_actions.addWidget(export_markers)
         marker_layout.addLayout(marker_actions)
-        marker_layout.addLayout(marker_file_actions)
         root.addWidget(marker_card)
 
         profile_card = _panel()
@@ -275,6 +272,19 @@ class CalibrationPage(QWidget):
             }
             for marker in self._services.marker_definitions
         ]
+        if not self._marker_rows:
+            self._marker_rows = [
+                {
+                    "dictionary_name": "DICT_6X6_250",
+                    "marker_id": 0,
+                    "corners_world_m": [
+                        [-0.05, 0.05, 1.5],
+                        [0.05, 0.05, 1.5],
+                        [0.05, -0.05, 1.5],
+                        [-0.05, -0.05, 1.5],
+                    ],
+                }
+            ]
         self._refresh_marker_list()
         self._refresh_draft_status()
         self._camera_refresh_timer.start()
