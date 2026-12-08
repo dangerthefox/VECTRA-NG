@@ -13,11 +13,10 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 /**
- * Minimal Android sender for the VECTRA-NG v1 stream protocol.
+ * Android sender for the VECTRA-NG v1 stream protocol.
  *
- * Call connect() from a background thread, then sendJpeg() for each captured
- * JPEG image and sendTelemetry() periodically. Never call these methods on
- * Android's main/UI thread.
+ * All methods perform blocking network I/O. Call them from a background executor,
+ * never from the Android UI thread.
  */
 class VectraStreamClient(
     private val host: String,
@@ -25,24 +24,46 @@ class VectraStreamClient(
     private val udpPort: Int = 5005,
     private val deviceId: String,
 ) : Closeable {
+    companion object {
+        private const val MAX_HEADER_BYTES = 16 * 1024
+        private const val MAX_FRAME_BYTES = 32 * 1024 * 1024
+    }
+
     private var socket: Socket? = null
     private var output: DataOutputStream? = null
     private var telemetrySocket: DatagramSocket? = null
     private val address: InetAddress by lazy { InetAddress.getByName(host) }
 
+    init {
+        require(host.isNotBlank()) { "Host cannot be blank" }
+        require(tcpPort in 1..65535) { "TCP port must be between 1 and 65535" }
+        require(udpPort in 1..65535) { "UDP port must be between 1 and 65535" }
+        require(deviceId.isNotBlank() && deviceId.length <= 128) {
+            "Device ID must contain 1-128 characters"
+        }
+    }
+
     @Synchronized
     @Throws(IOException::class)
     fun connect(timeoutMs: Int = 5000) {
-        if (socket?.isConnected == true && socket?.isClosed == false) return
+        require(timeoutMs > 0) { "Connection timeout must be positive" }
+        if (socket?.isConnected == true && socket?.isClosed == false && output != null) return
         closeVideo()
+
         val next = Socket()
-        next.tcpNoDelay = true
-        next.keepAlive = true
-        next.connect(InetSocketAddress(address, tcpPort), timeoutMs)
-        socket = next
-        output = DataOutputStream(BufferedOutputStream(next.getOutputStream()))
-        if (telemetrySocket == null || telemetrySocket?.isClosed == true) {
-            telemetrySocket = DatagramSocket()
+        try {
+            next.tcpNoDelay = true
+            next.keepAlive = true
+            next.connect(InetSocketAddress(address, tcpPort), timeoutMs)
+            val nextOutput = DataOutputStream(BufferedOutputStream(next.getOutputStream()))
+            if (telemetrySocket == null || telemetrySocket?.isClosed == true) {
+                telemetrySocket = DatagramSocket()
+            }
+            socket = next
+            output = nextOutput
+        } catch (error: IOException) {
+            try { next.close() } catch (_: IOException) { }
+            throw error
         }
     }
 
@@ -50,6 +71,7 @@ class VectraStreamClient(
     @Throws(IOException::class)
     fun sendJpeg(jpeg: ByteArray, width: Int, height: Int) {
         require(jpeg.isNotEmpty()) { "JPEG payload cannot be empty" }
+        require(jpeg.size <= MAX_FRAME_BYTES) { "JPEG payload exceeds the 32 MiB receiver limit" }
         require(width in 1..16384 && height in 1..16384) { "Invalid image dimensions" }
         val stream = output ?: throw IOException("Call connect() before sendJpeg()")
         try {
@@ -62,8 +84,10 @@ class VectraStreamClient(
                 .put("payload_size", jpeg.size)
                 .toString()
                 .toByteArray(Charsets.UTF_8)
-            if (header.size > 16 * 1024) throw IOException("Frame header is too large")
-            stream.write(byteArrayOf('V'.code.toByte(), 'T'.code.toByte(), 'R'.code.toByte(), 'F'.code.toByte()))
+            if (header.size > MAX_HEADER_BYTES) throw IOException("Frame header is too large")
+            stream.write(byteArrayOf(
+                'V'.code.toByte(), 'T'.code.toByte(), 'R'.code.toByte(), 'F'.code.toByte()
+            ))
             stream.writeInt(header.size)
             stream.write(header)
             stream.write(jpeg)
@@ -77,6 +101,11 @@ class VectraStreamClient(
     @Synchronized
     @Throws(IOException::class)
     fun sendTelemetry(state: String, fps: Double, batteryPercent: Int? = null) {
+        require(state.isNotBlank()) { "Telemetry state cannot be blank" }
+        require(fps.isFinite() && fps >= 0.0) { "FPS must be a finite non-negative number" }
+        require(batteryPercent == null || batteryPercent in 0..100) {
+            "Battery percentage must be between 0 and 100"
+        }
         val udp = telemetrySocket ?: DatagramSocket().also { telemetrySocket = it }
         val message = JSONObject()
             .put("device_id", deviceId)
