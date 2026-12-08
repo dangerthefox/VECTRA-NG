@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import time
 from queue import Empty, Full, Queue
 from threading import Event, Lock, Thread, current_thread
@@ -78,7 +79,6 @@ class MjpegCameraSource(CameraSource):
         sequence = 0
         request = Request(self.url, headers={"User-Agent": "VECTRA-NG/1.0"})
         if self.username:
-            import base64
             token = base64.b64encode(f"{self.username}:{self.password}".encode()).decode()
             request.add_header("Authorization", f"Basic {token}")
         try:
