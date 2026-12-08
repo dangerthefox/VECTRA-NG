@@ -1,16 +1,19 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import socket
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
+    QFileDialog,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -21,6 +24,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QStackedWidget,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -155,9 +160,14 @@ class CameraPage(QWidget):
         self._device_timer = QTimer(self)
         self._device_timer.setInterval(1000)
         self._device_timer.timeout.connect(self.refresh_camera_list)
+        self._diagnostics_timer = QTimer(self)
+        self._diagnostics_timer.setInterval(1000)
+        self._diagnostics_timer.timeout.connect(self.refresh_diagnostics)
         self._build_ui()
         self.refresh_camera_list()
         self._device_timer.start()
+        self._diagnostics_timer.start()
+        self.refresh_diagnostics()
 
     def _build_ui(self) -> None:
         page_layout = QVBoxLayout(self)
@@ -191,6 +201,32 @@ class CameraPage(QWidget):
         controls.addWidget(start_all, 1, 2)
         controls.addWidget(stop, 1, 3)
         root.addLayout(controls)
+
+        profile_actions = QHBoxLayout()
+        export_profiles = QPushButton("Export camera setup")
+        export_profiles.clicked.connect(self.export_camera_profile)
+        import_profiles = QPushButton("Import camera setup")
+        import_profiles.clicked.connect(self.import_camera_profile)
+        profile_actions.addWidget(export_profiles)
+        profile_actions.addWidget(import_profiles)
+        profile_actions.addStretch(1)
+        root.addLayout(profile_actions)
+
+        diagnostics_panel = panel()
+        diagnostics_layout = QVBoxLayout(diagnostics_panel)
+        diagnostics_title = QLabel("LIVE CAMERA DIAGNOSTICS")
+        diagnostics_layout.addWidget(diagnostics_title)
+        self.diagnostics_table = QTableWidget(0, 6)
+        self.diagnostics_table.setHorizontalHeaderLabels(
+            ["Camera", "Type", "Status", "FPS", "Frame age", "Dropped"]
+        )
+        self.diagnostics_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.diagnostics_table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        self.diagnostics_table.verticalHeader().setVisible(False)
+        self.diagnostics_table.horizontalHeader().setStretchLastSection(True)
+        self.diagnostics_table.setMinimumHeight(120)
+        diagnostics_layout.addWidget(self.diagnostics_table)
+        root.addWidget(diagnostics_panel)
 
         preview_panel = panel()
         self.preview_grid = QGridLayout(preview_panel)
@@ -229,6 +265,129 @@ class CameraPage(QWidget):
         ip_form.addWidget(connect_ip, 0, 2, 2, 1)
         ip_layout.addLayout(ip_form)
         root.addWidget(ip_panel)
+
+
+    @staticmethod
+    def _safe_profile_url(url: str) -> str:
+        parsed = urlsplit(url)
+        if parsed.username is None and parsed.password is None:
+            return url
+        host = parsed.hostname or ""
+        if parsed.port is not None:
+            host = f"{host}:{parsed.port}"
+        return urlunsplit((parsed.scheme, host, parsed.path, parsed.query, parsed.fragment))
+
+    def export_camera_profile(self) -> None:
+        destination, _ = QFileDialog.getSaveFileName(
+            self, "Export camera setup", "vectra-camera-setup.json",
+            "VECTRA camera profiles (*.json)",
+        )
+        if not destination:
+            return
+        cameras: list[dict[str, Any]] = []
+        for device in self._manager.devices:
+            item: dict[str, Any] = {
+                "device_id": device.device_id,
+                "name": device.name,
+                "backend": device.backend,
+                "index": device.index,
+            }
+            source = self._mjpeg_sources.get(device.device_id)
+            if source is not None:
+                item["url"] = self._safe_profile_url(source.url)
+                item["transport"] = "http-mjpeg"
+            elif device.backend == "android":
+                item["transport"] = "vectra-android-tcp"
+            elif device.backend == "opencv":
+                item["transport"] = "opencv"
+            cameras.append(item)
+        payload = {
+            "format": "vectra-camera-setup",
+            "format_version": 1,
+            "android_client": {
+                "host": "PC LAN address",
+                "tcp_port": self._android_hub.bound_port,
+                "protocol_version": 1,
+                "note": "Phones reconnect using their VECTRA Camera app and saved device IDs.",
+            },
+            "cameras": cameras,
+        }
+        try:
+            Path(destination).write_text(
+                json.dumps(payload, indent=2, sort_keys=True) + "\\n",
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            QMessageBox.critical(self, "Export failed", str(exc))
+            return
+        QMessageBox.information(
+            self, "Camera setup exported",
+            f"Saved {len(cameras)} camera profile(s). Stream credentials are never exported.",
+        )
+
+    def import_camera_profile(self) -> None:
+        source_path, _ = QFileDialog.getOpenFileName(
+            self, "Import camera setup", "",
+            "VECTRA camera profiles (*.json);;JSON files (*.json)",
+        )
+        if not source_path:
+            return
+        try:
+            payload = json.loads(Path(source_path).read_text(encoding="utf-8"))
+            if (
+                not isinstance(payload, dict)
+                or payload.get("format") != "vectra-camera-setup"
+                or payload.get("format_version") != 1
+                or not isinstance(payload.get("cameras"), list)
+            ):
+                raise ValueError("This is not a supported VECTRA camera setup file.")
+            added = 0
+            skipped = 0
+            for item in payload["cameras"]:
+                if not isinstance(item, dict):
+                    skipped += 1
+                    continue
+                camera_id = str(item.get("device_id", "")).strip()
+                backend = str(item.get("backend", ""))
+                name = str(item.get("name") or camera_id)
+                if not camera_id or camera_id in self._manager.camera_ids:
+                    skipped += 1
+                    continue
+                if backend == "mjpeg" and isinstance(item.get("url"), str):
+                    camera = MjpegCameraSource(camera_id, item["url"], name=name)
+                    self._manager.register(camera)
+                    self._mjpeg_sources[camera_id] = camera
+                    added += 1
+                else:
+                    # Android and USB entries are setup references: those devices
+                    # must reconnect or be rediscovered before they can be opened.
+                    skipped += 1
+            self.refresh_camera_list()
+            self.refresh_diagnostics()
+            QMessageBox.information(
+                self, "Camera setup imported",
+                f"Restored {added} MJPEG camera(s). {skipped} other or duplicate "
+                "entry/entries were skipped; Android phones reconnect automatically "
+                "when their app connects, and USB cameras can be rediscovered.",
+            )
+        except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            QMessageBox.critical(self, "Import failed", str(exc))
+
+    def refresh_diagnostics(self) -> None:
+        diagnostics = self._manager.diagnostics()
+        self.diagnostics_table.setRowCount(len(diagnostics))
+        for row, item in enumerate(diagnostics):
+            values = (
+                item.camera_id,
+                item.backend,
+                item.status.upper(),
+                f"{item.fps:.1f}" if item.fps > 0 else "—",
+                f"{item.frame_age_ms:.0f} ms" if item.frame_age_ms is not None else "—",
+                str(item.dropped_frames),
+            )
+            for column, value in enumerate(values):
+                cell = QTableWidgetItem(value)
+                self.diagnostics_table.setItem(row, column, cell)
 
     def connect_mjpeg_camera(self) -> None:
         camera_id = self.mjpeg_id_input.text().strip()
@@ -462,6 +621,7 @@ class CameraPage(QWidget):
     def closeEvent(self, event: Any) -> None:
         self.stop_preview()
         self._device_timer.stop()
+        self._diagnostics_timer.stop()
         super().closeEvent(event)
 
 
