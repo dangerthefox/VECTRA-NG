@@ -11,6 +11,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -102,10 +103,10 @@ class MainActivity : ComponentActivity() {
         root.addView(statsText, matchWrap())
 
         root.addView(section("CONNECTION"))
-        hostInput = field("PC IP address", "192.168.1.100")
-        tcpInput = field("TCP video port", "8765")
-        udpInput = field("UDP telemetry port", "5005")
-        deviceInput = field("Camera / device ID", "phone_left")
+        hostInput = field("PC IP address", savedHost)
+        tcpInput = field("TCP video port", savedTcp)
+        udpInput = field("UDP telemetry port", savedUdp)
+        deviceInput = field("Camera / device ID", savedDevice)
         root.addView(hostInput, matchWrap())
         val ports = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         ports.addView(tcpInput, LinearLayout.LayoutParams(0, dp(52), 1f).apply { rightMargin = dp(5) })
@@ -122,7 +123,7 @@ class MainActivity : ComponentActivity() {
 
         streamButton = button("START STREAM") { if (streaming) stopStreaming() else startStreaming() }
         root.addView(streamButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(8) })
-        setContentView(root)
+        setContentView(ScrollView(this).apply {\n            isFillViewport = true\n            addView(root)\n        })
     }
 
     private fun section(label: String) = TextView(this).apply {
@@ -204,7 +205,7 @@ class MainActivity : ComponentActivity() {
         val device = deviceInput.text.toString().trim()
         val tcp = tcpInput.text.toString().toIntOrNull()
         val udp = udpInput.text.toString().toIntOrNull()
-        if (host.isBlank() || device.isBlank() || tcp !in 1..65535 || udp !in 1..65535) {
+        if (host.isBlank() || device.isBlank() || tcp == null || udp == null || tcp !in 1..65535 || udp !in 1..65535) {
             setStatus("Enter a valid PC address, device ID and ports")
             return
         }
