@@ -8,6 +8,17 @@ from vectra.cameras.base import CameraDevice, CameraFrame, CameraSource
 from vectra.core.models import CameraHealth, DeviceStatus
 
 
+@dataclass(frozen=True, slots=True)
+class CameraDiagnostic:
+    camera_id: str
+    backend: str
+    status: str
+    fps: float
+    frame_age_ms: float | None
+    dropped_frames: int
+    detail: str
+
+
 @dataclass(slots=True)
 class _CameraRuntime:
     source: CameraSource
@@ -128,6 +139,31 @@ class CameraManager:
                 )
                 for camera_id, runtime in self._cameras.items()
             )
+
+
+    def diagnostics(self) -> tuple[CameraDiagnostic, ...]:
+        """Return lightweight live health metrics for every registered camera."""
+        now_ns = time.monotonic_ns()
+        with self._lock:
+            results: list[CameraDiagnostic] = []
+            for camera_id, runtime in self._cameras.items():
+                age_ms = (
+                    max(0.0, (now_ns - runtime.last_frame_ns) / 1_000_000)
+                    if runtime.last_frame_ns is not None
+                    else None
+                )
+                results.append(
+                    CameraDiagnostic(
+                        camera_id=camera_id,
+                        backend=runtime.source.device.backend,
+                        status=runtime.status.value,
+                        fps=self._fps(runtime),
+                        frame_age_ms=age_ms,
+                        dropped_frames=int(getattr(runtime.source, "dropped_frames", 0)),
+                        detail=runtime.detail,
+                    )
+                )
+            return tuple(results)
 
     def _fps(self, runtime: _CameraRuntime) -> float:
         if (
