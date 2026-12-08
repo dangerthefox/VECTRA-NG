@@ -2,6 +2,8 @@ import asyncio
 import json
 import struct
 
+import pytest
+
 from vectra.cameras.android_receiver import AndroidStreamReceiver
 from vectra.core.models import DeviceStatus
 
@@ -155,5 +157,29 @@ def test_boolean_values_are_not_accepted_as_numeric_frame_fields():
             await reader.read()
         finally:
             await receiver.close()
+
+    asyncio.run(scenario())
+
+
+def test_start_rolls_back_tcp_listener_when_udp_bind_fails():
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        blocker, _ = await loop.create_datagram_endpoint(
+            asyncio.DatagramProtocol, local_addr=("127.0.0.1", 0)
+        )
+        blocked_port = blocker.get_extra_info("sockname")[1]
+        receiver = AndroidStreamReceiver(
+            host="127.0.0.1", tcp_port=0, udp_port=blocked_port
+        )
+        try:
+            with pytest.raises(OSError):
+                await receiver.start()
+            assert receiver._server is None
+        finally:
+            blocker.close()
+
+        await asyncio.sleep(0.05)
+        await receiver.start()
+        await receiver.close()
 
     asyncio.run(scenario())
