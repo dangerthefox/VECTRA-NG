@@ -10,12 +10,14 @@ from vectra.cameras.base import (
     CameraUnavailableError,
 )
 from vectra.cameras.manager import CameraManager
+from vectra.cameras.mjpeg import MjpegCameraSource
 from vectra.cameras.opencv import OpenCVCameraSource, discover_local_cameras
 from vectra.cameras.synchronization import FrameSynchronizer, SynchronizedFrameSet
 
 __all__ = [
     "AndroidCameraHub",
     "NetworkCameraSource",
+    "MjpegCameraSource",
     "CameraDevice",
     "CameraError",
     "CameraFrame",
