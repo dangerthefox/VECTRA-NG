@@ -84,8 +84,9 @@ class MjpegCameraSource(CameraSource):
         try:
             with urlopen(request, timeout=self._timeout) as response:
                 buffer = bytearray()
+                read_chunk = getattr(response, "read1", response.read)
                 while not self._stop.is_set():
-                    chunk = response.read(8192)
+                    chunk = read_chunk(8192)
                     if not chunk:
                         raise ConnectionError("MJPEG stream ended.")
                     buffer.extend(chunk)
