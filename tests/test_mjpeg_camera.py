@@ -70,3 +70,22 @@ def test_mjpeg_source_extracts_jpeg_and_keeps_latest_frame(monkeypatch: Any) -> 
     source.close()
     assert frame is not None
     assert frame.image == {"jpeg": b"\xff\xd8latest\xff\xd9"}
+
+
+def test_certificate_approval_requires_exact_displayed_fingerprint() -> None:
+    source = MjpegCameraSource("securecam", "https://127.0.0.1:8443/video")
+    fingerprint = "A" * 64
+    source._pending_fingerprint = fingerprint
+
+    assert source.approve_certificate("B" * 64) is False
+    assert source.approve_certificate(fingerprint) is True
+    assert source._approved_fingerprint == fingerprint
+
+
+def test_certificate_rejection_requires_exact_displayed_fingerprint() -> None:
+    source = MjpegCameraSource("securecam", "https://127.0.0.1:8443/video")
+    fingerprint = "C" * 64
+    source._pending_fingerprint = fingerprint
+
+    assert source.reject_certificate("D" * 64) is False
+    assert source.reject_certificate(fingerprint) is True
