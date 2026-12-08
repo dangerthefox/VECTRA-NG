@@ -293,12 +293,12 @@ class MainActivity : ComponentActivity() {
 
         saveSettings()
         streamConfig = StreamConfig(host, tcp, udp, device)
-        streaming = true
         frameCount = 0
         currentFps = 0.0
         lastFpsTimeNs = System.nanoTime()
         retryAfterMs = 0L
         reconnectDelayMs = 1000L
+        streaming = true
         streamButton.text = "STOP STREAM"
         setConnectionFieldsEnabled(false)
         showStatus("● CONNECTING TO $host")
@@ -330,7 +330,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         captureStartedAtNs = System.nanoTime()
-        capture.takePicture(cameraExecutor, object : ImageCapture.OnImageCapturedCallback() {
+        try {
+            capture.takePicture(cameraExecutor, object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
                 var jpeg: ByteArray? = null
                 var width = 0
@@ -359,7 +360,11 @@ class MainActivity : ComponentActivity() {
                 showStatus("Capture error: ${exception.message}")
                 scheduleNextFrameAfterCapture()
             }
-        })
+            })
+        } catch (error: Exception) {
+            showStatus("Capture request failed: ${error.localizedMessage}")
+            scheduleNextFrameAfterCapture()
+        }
     }
 
     private fun scheduleNextFrameAfterCapture() {
