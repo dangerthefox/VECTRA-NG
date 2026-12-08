@@ -74,6 +74,7 @@ class AndroidStreamReceiver:
         self._server: asyncio.Server | None = None
         self._udp_transport: asyncio.DatagramTransport | None = None
         self._closed = False
+        self._writers: set[asyncio.StreamWriter] = set()
 
     @property
     def bound_tcp_port(self) -> int:
@@ -92,12 +93,22 @@ class AndroidStreamReceiver:
         if self._server is not None:
             raise RuntimeError("Receiver is already running")
         self._closed = False
-        self._server = await asyncio.start_server(self._handle_client, self.host, self.tcp_port)
-        loop = asyncio.get_running_loop()
-        transport, _ = await loop.create_datagram_endpoint(
-            lambda: _TelemetryProtocol(self), local_addr=(self.host, self.udp_port)
-        )
-        self._udp_transport = transport
+        try:
+            self._server = await asyncio.start_server(self._handle_client, self.host, self.tcp_port)
+            loop = asyncio.get_running_loop()
+            transport, _ = await loop.create_datagram_endpoint(
+                lambda: _TelemetryProtocol(self), local_addr=(self.host, self.udp_port)
+            )
+            self._udp_transport = transport
+        except BaseException:
+            if self._server is not None:
+                self._server.close()
+                await self._server.wait_closed()
+                self._server = None
+            if self._udp_transport is not None:
+                self._udp_transport.close()
+                self._udp_transport = None
+            raise
         _LOG.info(
             "Android receiver listening: TCP %s:%d, UDP %s:%d",
             self.host, self.bound_tcp_port, self.host, self.bound_udp_port,
@@ -109,6 +120,12 @@ class AndroidStreamReceiver:
             self._server.close()
             await self._server.wait_closed()
             self._server = None
+        active_writers = tuple(self._writers)
+        for writer in active_writers:
+            writer.close()
+        if active_writers:
+            await asyncio.gather(*(writer.wait_closed() for writer in active_writers), return_exceptions=True)
+        self._writers.clear()
         if self._udp_transport is not None:
             self._udp_transport.close()
             self._udp_transport = None
@@ -159,7 +176,7 @@ class AndroidStreamReceiver:
         else:
             record.status = DeviceStatus.DEGRADED
         fps = message.get("fps", 0.0)
-        if isinstance(fps, (int, float)) and 0 <= fps < 1000:
+        if isinstance(fps, (int, float)) and not isinstance(fps, bool) and 0 <= fps < 1000:
             record.reported_fps = float(fps)
         record.detail = f"telemetry from {addr[0]}"
         record.telemetry = message
@@ -169,6 +186,7 @@ class AndroidStreamReceiver:
     ) -> None:
         peer = writer.get_extra_info("peername")
         device_id = "unknown"
+        self._writers.add(writer)
         try:
             while not self._closed:
                 prefix = await reader.readexactly(_PREFIX.size)
@@ -193,6 +211,7 @@ class AndroidStreamReceiver:
         except (ConnectionError, OSError) as exc:
             _LOG.info("Android stream disconnected from %s: %s", peer, exc)
         finally:
+            self._writers.discard(writer)
             record = self.devices.get(device_id)
             if record is not None and record.status is not DeviceStatus.ERROR:
                 record.status = DeviceStatus.DISCONNECTED
@@ -212,15 +231,15 @@ class AndroidStreamReceiver:
         payload_size = header.get("payload_size")
         if not isinstance(device_id, str) or not device_id.strip() or len(device_id) > 128:
             raise ValueError("Header requires a non-empty device_id (max 128 characters)")
-        if not isinstance(timestamp_ns, int) or timestamp_ns < 0:
+        if not isinstance(timestamp_ns, int) or isinstance(timestamp_ns, bool) or timestamp_ns < 0:
             raise ValueError("Header requires a non-negative integer timestamp_ns")
-        if not isinstance(width, int) or not 1 <= width <= 16384:
+        if not isinstance(width, int) or isinstance(width, bool) or not 1 <= width <= 16384:
             raise ValueError("Frame width is outside the supported range")
-        if not isinstance(height, int) or not 1 <= height <= 16384:
+        if not isinstance(height, int) or isinstance(height, bool) or not 1 <= height <= 16384:
             raise ValueError("Frame height is outside the supported range")
         if encoding not in ("jpeg", "jpg", "png", "webp", "raw"):
             raise ValueError("Unsupported frame encoding")
-        if not isinstance(payload_size, int) or not 1 <= payload_size <= self.max_frame_bytes:
+        if not isinstance(payload_size, int) or isinstance(payload_size, bool) or not 1 <= payload_size <= self.max_frame_bytes:
             raise ValueError("Frame payload_size is invalid or exceeds configured maximum")
         payload = await reader.readexactly(payload_size)
         frame = VideoFrame(
@@ -242,8 +261,10 @@ class AndroidStreamReceiver:
         record.detail = "receiving video frames"
         if self.frames.full():
             try:
-                self.frames.get_nowait()
-                record.dropped_frames += 1
+                dropped = self.frames.get_nowait()
+                dropped_record = self.devices.get(dropped.camera_id)
+                if dropped_record is not None:
+                    dropped_record.dropped_frames += 1
             except asyncio.QueueEmpty:
                 pass
         self.frames.put_nowait(frame)
