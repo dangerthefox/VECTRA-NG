@@ -325,7 +325,7 @@ class AndroidCameraHub:
                 mirror_horizontal = bool(header.get("mirror_horizontal", False))
                 payload = self._receive_exact(client, payload_size)
                 source.push_jpeg(sequence, payload, rotation_degrees, mirror_horizontal)
-        except (ConnectionError, OSError, ValueError, KeyError, TypeError):
+        except (ConnectionError, OSError, ValueError, KeyError, TypeError, CameraUnavailableError):
             pass
         finally:
             if source is not None:
