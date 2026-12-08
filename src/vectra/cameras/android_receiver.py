@@ -211,16 +211,18 @@ class AndroidStreamReceiver:
         except ValueError as exc:
             _LOG.warning("Rejected Android stream from %s: %s", peer, exc)
             if device_id != "unknown":
-                record = self.devices.setdefault(device_id, DeviceRecord(device_id=device_id))
-                record.status = DeviceStatus.ERROR
-                record.detail = str(exc)
+                error_record = self.devices.setdefault(
+                    device_id, DeviceRecord(device_id=device_id)
+                )
+                error_record.status = DeviceStatus.ERROR
+                error_record.detail = str(exc)
         except (ConnectionError, OSError) as exc:
             _LOG.info("Android stream disconnected from %s: %s", peer, exc)
         finally:
             self._writers.discard(writer)
-            record = self.devices.get(device_id)
-            if record is not None and record.status is not DeviceStatus.ERROR:
-                record.status = DeviceStatus.DISCONNECTED
+            closed_record = self.devices.get(device_id)
+            if closed_record is not None and closed_record.status is not DeviceStatus.ERROR:
+                closed_record.status = DeviceStatus.DISCONNECTED
             writer.close()
             try:
                 await writer.wait_closed()
