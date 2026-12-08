@@ -228,7 +228,7 @@ class CalibrationPage(QWidget):
                 fields.append(field)
             self.marker_corner_inputs.append((fields[0], fields[1], fields[2]))
         marker_layout.addLayout(marker_form)
-        marker_actions = QHBoxLayout()
+        marker_actions = QGridLayout()
         add_marker = QPushButton("Add marker")
         add_marker.clicked.connect(self.add_marker)
         update_marker = QPushButton("Update selected")
@@ -236,9 +236,6 @@ class CalibrationPage(QWidget):
         update_marker.clicked.connect(self.update_marker)
         remove_marker = QPushButton("Remove selected")
         remove_marker.clicked.connect(self.remove_marker)
-        marker_actions.addWidget(add_marker)
-        marker_actions.addWidget(update_marker)
-        marker_actions.addWidget(remove_marker)
         import_markers = QPushButton("Import JSON…")
         import_markers.clicked.connect(self.import_marker_layout)
         apply_markers = QPushButton("Apply & save layout")
@@ -246,9 +243,10 @@ class CalibrationPage(QWidget):
         apply_markers.clicked.connect(self.apply_marker_layout)
         export_markers = QPushButton("Export JSON…")
         export_markers.clicked.connect(self.export_marker_layout)
-        marker_actions.addWidget(import_markers)
-        marker_actions.addWidget(apply_markers)
-        marker_actions.addWidget(export_markers)
+        for column, button in enumerate((add_marker, update_marker, remove_marker)):
+            marker_actions.addWidget(button, 0, column)
+        for column, button in enumerate((import_markers, apply_markers, export_markers)):
+            marker_actions.addWidget(button, 1, column)
         marker_layout.addLayout(marker_actions)
         root.addWidget(marker_card)
 
@@ -265,7 +263,7 @@ class CalibrationPage(QWidget):
         create_profile.setObjectName("primary")
         create_profile.clicked.connect(self.create_profile)
         profile_layout.addWidget(create_profile)
-        row = QHBoxLayout()
+        row = QGridLayout()
         self.profile_select = QComboBox()
         refresh = QPushButton("Refresh profiles")
         refresh.clicked.connect(self.refresh_profiles)
@@ -274,10 +272,10 @@ class CalibrationPage(QWidget):
         load.clicked.connect(self.load_profile)
         import_button = QPushButton("Import JSON…")
         import_button.clicked.connect(self.import_profile)
-        row.addWidget(self.profile_select, 1)
-        row.addWidget(refresh)
-        row.addWidget(load)
-        row.addWidget(import_button)
+        row.addWidget(self.profile_select, 0, 0, 1, 3)
+        row.addWidget(refresh, 1, 0)
+        row.addWidget(load, 1, 1)
+        row.addWidget(import_button, 1, 2)
         profile_layout.addLayout(row)
         self.profile_status = QLabel("No calibration profile loaded.")
         self.profile_status.setObjectName("muted")
@@ -501,8 +499,7 @@ class CalibrationPage(QWidget):
                     "show at least two at once."
                 )
                 return
-            self.solve_extrinsics(observations=observations)
-            if self._services.extrinsics_drafts.get(self._active_camera_id or ""):
+            if self.solve_extrinsics(observations=observations):
                 self.toggle_auto_extrinsics(False)
                 self.auto_extrinsics_button.setChecked(False)
         except Exception as exc:
@@ -782,20 +779,20 @@ class CalibrationPage(QWidget):
             return
         self.marker_status.setText(f"Exported room marker layout to {destination}.")
 
-    def solve_extrinsics(self, observations: Any | None = None) -> None:
+    def solve_extrinsics(self, observations: Any | None = None) -> bool:
         camera_id = self._active_camera_id
         if camera_id is None or self._latest_frame is None:
             self.marker_status.setText("Start the selected camera before solving its room pose.")
-            return
+            return False
         intrinsics = self._services.intrinsics_drafts.get(camera_id)
         if intrinsics is None:
             self.marker_status.setText(
                 f"Solve intrinsics for {camera_id} before solving its room pose."
             )
-            return
+            return False
         if not self._services.marker_definitions:
             self.marker_status.setText("Load a room marker layout first.")
-            return
+            return False
         try:
             if observations is None:
                 observations = self._aruco_detector.detect(self._latest_frame.image)
@@ -808,7 +805,7 @@ class CalibrationPage(QWidget):
             self._services.save_extrinsics_draft(extrinsics)
         except Exception as exc:
             self.marker_status.setText(f"Room pose solve failed: {exc}")
-            return
+            return False
         self.marker_status.setText(
             f"{camera_id}: camera position "
             f"{tuple(round(value, 3) for value in extrinsics.camera_position_world_m)} m · "
@@ -816,6 +813,7 @@ class CalibrationPage(QWidget):
             f"markers {extrinsics.marker_ids}"
         )
         self._refresh_draft_status()
+        return True
 
     def create_profile(self) -> None:
         profile_id = self.profile_id_input.text().strip()
