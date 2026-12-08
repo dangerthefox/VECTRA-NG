@@ -124,7 +124,10 @@ class MainActivity : ComponentActivity() {
 
         streamButton = button("START STREAM") { if (streaming) stopStreaming() else startStreaming() }
         root.addView(streamButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(8) })
-        setContentView(ScrollView(this).apply {\n            isFillViewport = true\n            addView(root)\n        })
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        })
     }
 
     private fun section(label: String) = TextView(this).apply {
@@ -265,7 +268,7 @@ class MainActivity : ComponentActivity() {
             }
             override fun onError(exception: ImageCaptureException) {
                 runOnUiThread { setStatus("Capture error: ${exception.message}") }
-                if (streaming) scheduleFrame()
+                if (streaming) worker.schedule({ scheduleFrame() }, 150, TimeUnit.MILLISECONDS)
             }
         })
     }
