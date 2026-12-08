@@ -72,6 +72,7 @@ class NetworkCameraSource(CameraSource):
     ) -> None:
         if rotation_degrees not in (0, 90, 180, 270):
             raise ValueError("rotation_degrees must be 0, 90, 180, or 270.")
+        timestamp_ns = time.monotonic_ns()
         cv2, np = self._get_decode_modules()
         encoded = np.frombuffer(payload, dtype=np.uint8)
         image = cv2.imdecode(encoded, cv2.IMREAD_COLOR)
@@ -89,7 +90,7 @@ class NetworkCameraSource(CameraSource):
         frame = CameraFrame(
             camera_id=self.device.device_id,
             sequence=sequence,
-            timestamp_ns=time.monotonic_ns(),
+            timestamp_ns=timestamp_ns,
             image=image,
             rotation_degrees=0,
         )
