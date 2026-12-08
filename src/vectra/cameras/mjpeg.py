@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import time
 from queue import Empty, Full, Queue
-from threading import Event, Lock, Thread
+from threading import Event, Lock, Thread, current_thread
 from typing import Any
 from urllib.request import Request, urlopen
 
@@ -65,7 +65,11 @@ class MjpegCameraSource(CameraSource):
             self._stop.clear()
             self._open = True
             self._error = ""
-            self._thread = Thread(target=self._reader, name=f"mjpeg-{self.device.device_id}", daemon=True)
+            self._thread = Thread(
+                target=self._reader,
+                name=f"mjpeg-{self.device.device_id}",
+                daemon=True,
+            )
             self._thread.start()
 
     def _reader(self) -> None:
@@ -118,7 +122,9 @@ class MjpegCameraSource(CameraSource):
     def read(self) -> CameraFrame | None:
         if not self.is_open and self._frames.empty():
             if self._error:
-                raise CameraUnavailableError(f"MJPEG camera '{self.device.device_id}': {self._error}")
+                raise CameraUnavailableError(
+                    f"MJPEG camera '{self.device.device_id}': {self._error}"
+                )
             raise CameraNotRunningError(f"MJPEG camera '{self.device.device_id}' is not running.")
         try:
             sequence, timestamp_ns, payload = self._frames.get_nowait()
@@ -141,6 +147,6 @@ class MjpegCameraSource(CameraSource):
         with self._lock:
             thread = self._thread
             self._open = False
-        if thread is not None and thread is not __import__("threading").current_thread():
+        if thread is not None and thread is not current_thread():
             thread.join(timeout=1.0)
         self._thread = None
