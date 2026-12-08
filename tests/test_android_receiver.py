@@ -80,3 +80,80 @@ def test_invalid_telemetry_is_ignored():
             await receiver.close()
 
     asyncio.run(scenario())
+
+
+def test_receiver_close_closes_active_tcp_clients():
+    async def scenario():
+        receiver = AndroidStreamReceiver(host="127.0.0.1", tcp_port=0, udp_port=0)
+        await receiver.start()
+        reader, writer = await asyncio.open_connection("127.0.0.1", receiver.bound_tcp_port)
+        await asyncio.sleep(0.02)
+        await receiver.close()
+        assert await asyncio.wait_for(reader.read(), timeout=1) == b""
+        writer.close()
+        await writer.wait_closed()
+
+    asyncio.run(scenario())
+
+
+def test_queue_drop_is_attributed_to_the_frame_that_was_dropped():
+    async def scenario():
+        receiver = AndroidStreamReceiver(
+            host="127.0.0.1", tcp_port=0, udp_port=0, queue_size=1
+        )
+        await receiver.start()
+        try:
+            reader, writer = await asyncio.open_connection("127.0.0.1", receiver.bound_tcp_port)
+            for timestamp in (1, 2):
+                payload = f"frame-{timestamp}".encode()
+                header = {
+                    "device_id": "phone_left",
+                    "timestamp_ns": timestamp,
+                    "width": 640,
+                    "height": 480,
+                    "encoding": "jpeg",
+                    "payload_size": len(payload),
+                }
+                encoded = json.dumps(header).encode()
+                writer.write(struct.pack("!4sI", b"VTRF", len(encoded)) + encoded + payload)
+                await writer.drain()
+            frame = await receiver.next_frame(timeout=1)
+            assert frame.timestamp_ns == 2
+            assert receiver.devices["phone_left"].dropped_frames == 1
+            writer.close()
+            await writer.wait_closed()
+            await reader.read()
+        finally:
+            await receiver.close()
+
+    asyncio.run(scenario())
+
+
+def test_boolean_values_are_not_accepted_as_numeric_frame_fields():
+    async def scenario():
+        receiver = AndroidStreamReceiver(host="127.0.0.1", tcp_port=0, udp_port=0)
+        await receiver.start()
+        try:
+            reader, writer = await asyncio.open_connection("127.0.0.1", receiver.bound_tcp_port)
+            payload = b"x"
+            header = {
+                "device_id": "phone_left",
+                "timestamp_ns": True,
+                "width": 640,
+                "height": 480,
+                "encoding": "jpeg",
+                "payload_size": len(payload),
+            }
+            encoded = json.dumps(header).encode()
+            writer.write(struct.pack("!4sI", b"VTRF", len(encoded)) + encoded + payload)
+            await writer.drain()
+            await asyncio.sleep(0.02)
+            assert receiver.frames.empty()
+            assert receiver.devices["phone_left"].status is DeviceStatus.ERROR
+            writer.close()
+            await writer.wait_closed()
+            await reader.read()
+        finally:
+            await receiver.close()
+
+    asyncio.run(scenario())
