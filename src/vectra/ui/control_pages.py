@@ -463,17 +463,18 @@ class CalibrationPage(QWidget):
             )
         return world_frame, tuple(definitions)
 
-    def apply_marker_layout(self) -> None:
+    def apply_marker_layout(self) -> bool:
         try:
             world_frame, definitions = self._parse_marker_editor()
             self._services.save_marker_definitions(definitions, world_frame)
         except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             self.marker_status.setText(f"Marker layout not saved: {exc}")
-            return
+            return False
         self.world_frame_input.setText(world_frame)
         self.marker_status.setText(
             f"Saved {len(definitions)} room markers in world frame '{world_frame}'."
         )
+        return True
 
     def import_marker_layout(self) -> None:
         source, _selected_filter = QFileDialog.getOpenFileName(
@@ -492,8 +493,7 @@ class CalibrationPage(QWidget):
             self.marker_status.setText(f"Marker layout import failed: {exc}")
 
     def export_marker_layout(self) -> None:
-        self.apply_marker_layout()
-        if not self._services.marker_definitions:
+        if not self.apply_marker_layout():
             return
         destination, _selected_filter = QFileDialog.getSaveFileName(
             self,
@@ -505,7 +505,7 @@ class CalibrationPage(QWidget):
             return
         try:
             Path(destination).write_text(
-                self._marker_layout_json() + "\\n",
+                self._marker_layout_json() + "\n",
                 encoding="utf-8",
             )
         except OSError as exc:
