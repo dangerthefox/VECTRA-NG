@@ -46,7 +46,9 @@ unrelated executable named `vectra.exe`, use the unique `vectra-ng` command.
 ## Desktop studio
 The PySide6 desktop shell contains Dashboard, Cameras, Calibration, Tracking,
 Trackers, Providers, Output, and Settings pages. The Cameras page uses one
-shared camera manager for local webcams and connected Android phones. The
+shared camera manager for local webcams and connected Android phones. It includes
+versioned JSON camera setup import/export and live per-camera FPS, frame-age,
+connection, and dropped-frame diagnostics. The
 Android TCP hub listens on port 8765 by default; phones and the PC must be on
 the same LAN, and Windows Firewall must allow the app on a private network.
 
