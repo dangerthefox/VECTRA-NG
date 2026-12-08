@@ -192,13 +192,14 @@ class MainActivity : ComponentActivity() {
         val selector = if (frontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         try {
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-            imageCapture = ImageCapture.Builder()
+            val capture = ImageCapture.Builder()
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setTargetResolution(Size(960, 540))
                 .setJpegQuality(72)
                 .build()
+            imageCapture = capture
             provider.unbindAll()
-            provider.bindToLifecycle(this, selector, preview, imageCapture)
+            provider.bindToLifecycle(this, selector, preview, capture)
             setStatus(if (frontCamera) "● FRONT CAMERA READY" else "● REAR CAMERA READY")
         } catch (error: Exception) {
             setStatus("Camera unavailable: ${error.localizedMessage}")
