@@ -9,6 +9,7 @@ from queue import Empty, Full, Queue
 from threading import Event, Lock, Thread, current_thread
 from typing import Any
 from urllib.parse import urlsplit
+from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from vectra.cameras.base import (
@@ -205,7 +206,9 @@ class MjpegCameraSource(CameraSource):
                                         pass
                                     self._frames.put_nowait(item)
                     break
-                except ssl.SSLCertVerificationError as exc:
+                except URLError as exc:
+                    if not isinstance(exc.reason, ssl.SSLCertVerificationError):
+                        raise
                     fingerprint = certificate_sha256(self.url, self._timeout)
                     self._pending_fingerprint = fingerprint
                     self._trust_decision.clear()
@@ -221,8 +224,6 @@ class MjpegCameraSource(CameraSource):
                         break
                     self._pending_fingerprint = None
                     continue
-                except Exception:
-                    raise
         except Exception as exc:
             if not self._stop.is_set():
                 self._error = str(exc)
