@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGridLayout,
     QFrame,
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -813,7 +812,7 @@ class CalibrationPage(QWidget):
             f"markers {extrinsics.marker_ids}"
         )
         self._refresh_draft_status()
-        return True
+        return extrinsics.reprojection_error_px <= 5.0
 
     def create_profile(self) -> None:
         profile_id = self.profile_id_input.text().strip()
