@@ -14,7 +14,7 @@ jobs:
         shell: pwsh
         working-directory: android
     steps:
-      - name: Checkout
+      - name: Checkout selected branch
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -23,12 +23,29 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install Android command-line tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sdkRoot = Join-Path $env:RUNNER_TEMP "android-sdk"
+          $zipPath = Join-Path $env:RUNNER_TEMP "commandlinetools-win.zip"
+          $extractRoot = Join-Path $env:RUNNER_TEMP "android-cmdline-tools"
+          $latest = Join-Path $sdkRoot "cmdline-tools\latest"
+
+          New-Item -ItemType Directory -Force -Path $sdkRoot, $extractRoot, $latest | Out-Null
+          Invoke-WebRequest -Uri "https://dl.google.com/android/repository/commandlinetools-win-12266719_latest.zip" -OutFile $zipPath
+          Expand-Archive -LiteralPath $zipPath -DestinationPath $extractRoot -Force
+          Copy-Item -Path (Join-Path $extractRoot "cmdline-tools\*") -Destination $latest -Recurse -Force
+
+          "ANDROID_HOME=$sdkRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "ANDROID_SDK_ROOT=$sdkRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          (Join-Path $latest "bin") | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+          1..20 | ForEach-Object { "y" } | & (Join-Path $latest "bin\sdkmanager.bat") --sdk_root="$sdkRoot" --licenses
 
       - name: Install Android platform and build tools
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" --sdk_root="$env:ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
