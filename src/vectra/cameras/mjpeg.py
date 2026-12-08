@@ -8,8 +8,8 @@ import time
 from queue import Empty, Full, Queue
 from threading import Event, Lock, Thread, current_thread
 from typing import Any
-from urllib.parse import urlsplit
 from urllib.error import URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from vectra.cameras.base import (
