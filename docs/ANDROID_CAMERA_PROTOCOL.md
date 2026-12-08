@@ -54,19 +54,25 @@ Example header:
   "sequence": 42,
   "payload_size": 183204,
   "encoding": "jpeg",
-  "width": 1280,
-  "height": 720
+  "width": 960,
+  "height": 540,
+  "rotation_degrees": 90,
+  "mirror_horizontal": false
 }
 ```
 
 The payload must contain exactly `payload_size` bytes. Send frames in sequence
-order. The server keeps a small latest-frame queue and drops older queued
-frames when the phone sends faster than the tracking engine can consume them.
+order. `rotation_degrees` is optional and accepts 0, 90, 180, or 270;
+`mirror_horizontal` is optional and defaults to false. The hub applies both
+transforms while decoding on the receiver thread, keeping the desktop preview
+thread free of JPEG decode work. The server keeps a small latest-frame queue
+and drops older queued frames when the phone sends faster than tracking can
+consume them.
 
 ## Timing notes
 
-The receiver timestamps each frame with the PC's monotonic clock when the
-complete JPEG payload arrives. This keeps timestamps comparable between
+The receiver timestamps each frame with the PC's monotonic clock immediately
+after the complete JPEG payload arrives. This keeps timestamps comparable between
 phones, but Wi-Fi transport jitter contributes to measured camera skew.
 A later protocol revision can add clock-offset estimation and capture-time
 synchronization. The current synchronizer rejects frame groups whose measured
@@ -81,8 +87,10 @@ register it again. A disconnected stream is never treated as a live camera.
 ## Android client app
 
 The repository includes a CameraX phone client under `android-client/`. It
-shows a camera preview, connects to the desktop hub, compresses camera frames
-to JPEG, and streams them using this protocol.
+shows a camera preview while the desktop connection is being established,
+compresses frames to JPEG, and streams them using this protocol. It defaults
+to 960×540 analysis at about 15 FPS (latest-frame pacing) and supports front/
+back lens switching plus optional horizontal mirroring.
 
 Build the debug APK with Java 17, Android SDK 35, and Gradle 8.9:
 
