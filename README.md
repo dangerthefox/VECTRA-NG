@@ -58,12 +58,22 @@ as a local file; VECTRA does not silently download a model at runtime.
 A CameraX phone client is included in `android-client/`. It previews the phone
 camera and streams JPEG frames over the documented protocol.
 
-- Build with Java 17, Android SDK 35, and Gradle 8.9:
-  `gradle -p android-client :app:assembleDebug`
-- APK output:
-  `android-client/app/build/outputs/apk/debug/app-debug.apk`
-- GitHub Actions builds and uploads a `vectra-camera-debug-apk` artifact.
-- Protocol and connection instructions: [docs/ANDROID_CAMERA_PROTOCOL.md](docs/ANDROID_CAMERA_PROTOCOL.md)
+- The APK is built on the registered Windows self-hosted GitHub Actions runner.
+- Build environment: Java 17, Android SDK 35, and Gradle 8.9.
+- Run the **Android camera client** workflow manually from the GitHub Actions
+  tab when an APK build is intentionally wanted.
+- APK output: `android-client/app/build/outputs/apk/debug/app-debug.apk`.
+- Successful runs upload the `vectra-camera-debug-apk` artifact.
+- Normal pushes and pull requests do not trigger APK compilation.
+- Protocol and connection instructions: [docs/ANDROID_CAMERA_PROTOCOL.md](docs/ANDROID_CAMERA_PROTOCOL.md).
+
+## GitHub Actions build policy
+VECTRA-NG uses the project's registered **Windows self-hosted runner** for CI
+and Android compilation. Workflows are manual-only (`workflow_dispatch`):
+pushing commits or opening pull requests must not start builds automatically.
+When the project is ready for a deliberate verification/build pass, start the
+CI and Android workflows manually from the Actions tab. The runner must have
+the standard `self-hosted`, `Windows`, and `X64` labels.
 
 ## Native tracking and calibration
 The native foundation includes:
