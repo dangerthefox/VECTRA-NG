@@ -111,42 +111,29 @@ reported FPS, and queue-drop counts. Capture timestamps remain in the phone's cl
 domain; clock synchronization and cross-camera timestamp alignment are a later
 calibration/synchronization milestone.
 
-## Android sender implementation
+## Android companion app
 
-A reusable Android Kotlin sender is included at
-`android/app/src/main/java/com/vectra/ng/streaming/VectraStreamClient.kt`.
-It uses Android's built-in `org.json`, `Socket`, `DatagramSocket`, and
-`SystemClock` APIs; it does not require a third-party networking library.
+The repository includes a complete initial CameraX companion app in `android/app`.
+It provides a live preview, front/rear camera switching, saved PC host and TCP/UDP
+ports, a unique device ID per phone, start/stop controls, connection status, measured
+send FPS, and battery telemetry.
 
-Add this permission to the app manifest:
+The app captures JPEG frames at 960×540 with quality 72 and targets 15 FPS. Actual
+frame rate depends on the phone camera, thermal state, and Wi-Fi/PC throughput. The
+sender uses a bounded one-frame network queue: when the network falls behind, stale
+frames are dropped instead of allowing latency to grow without limit. TCP reconnect
+uses bounded exponential backoff. Network I/O runs separately from CameraX capture
+and the Android UI thread.
 
-```xml
-<uses-permission android:name="android.permission.INTERNET" />
-```
+The app requests the Android camera permission at runtime and uses the manifest's
+Internet permission for networking. Connection settings are saved locally. Each
+phone should use a distinct device ID, such as `phone_left` and `phone_right`.
 
-Example integration from a background executor or camera worker:
-
-```kotlin
-val sender = VectraStreamClient(
-    host = "192.168.40.148", // Windows PC's Wi-Fi/LAN IPv4 address
-    deviceId = "phone_left"
-)
-try {
-    sender.connect()
-    sender.sendTelemetry(state = "streaming", fps = 30.0)
-    // For each JPEG produced by CameraX or another camera pipeline:
-    sender.sendJpeg(jpegBytes, width = 1280, height = 720)
-} finally {
-    sender.close()
-}
-```
-
-Network calls must run off the Android UI thread. Reconnect by calling
-`connect()` again after a failed TCP write; the caller should use a bounded
-retry/backoff policy and continue sending UDP status when possible. The sample
-sender intentionally accepts JPEG bytes from the camera pipeline instead of
-owning CameraX lifecycle, so it can be integrated into an existing Android
-camera app without forcing a particular preview/capture implementation.
+APK builds run through the manual **Android APK** GitHub Actions workflow on the
+repository's self-hosted Windows runner. No local Android Studio or Gradle install
+is required. Open the repository Actions tab, select **Android APK**, choose
+`feature/android-streaming`, and start a new workflow run. Download the
+`vectra-camera-debug-apk` artifact when the run succeeds.
 
 For Windows, find the PC's LAN IPv4 address with `ipconfig`. Both phone and PC
 must be on the same reachable network. Permit inbound TCP 8765 and UDP 5005
