@@ -40,7 +40,7 @@ class MjpegCameraSource(CameraSource):
         self._cv2 = cv2_module
         self._numpy = numpy_module
         self._timeout = timeout_seconds
-        self._frames: Queue[tuple[int, int, bytes]] = Queue(maxsize=max(1, queue_size))
+        self._frames: Queue[CameraFrame] = Queue(maxsize=max(1, queue_size))
         self._stop = Event()
         self._lock = Lock()
         self._thread: Thread | None = None
@@ -105,7 +105,19 @@ class MjpegCameraSource(CameraSource):
                         jpeg = bytes(buffer[start:end + 2])
                         del buffer[:end + 2]
                         sequence += 1
-                        item = (sequence, time.monotonic_ns(), jpeg)
+                        cv2, np = self._get_decode_modules()
+                        image = cv2.imdecode(
+                            np.frombuffer(jpeg, dtype=np.uint8),
+                            cv2.IMREAD_COLOR,
+                        )
+                        if image is None:
+                            continue
+                        item = CameraFrame(
+                            self.device.device_id,
+                            sequence,
+                            time.monotonic_ns(),
+                            image,
+                        )
                         try:
                             self._frames.put_nowait(item)
                         except Full:
@@ -129,14 +141,18 @@ class MjpegCameraSource(CameraSource):
                 )
             raise CameraNotRunningError(f"MJPEG camera '{self.device.device_id}' is not running.")
         try:
-            sequence, timestamp_ns, payload = self._frames.get_nowait()
+            return self._frames.get_nowait()
         except Empty:
             return None
+
+    def _get_decode_modules(self) -> tuple[Any, Any]:
         if self._cv2 is None:
             try:
                 import cv2  # type: ignore[import-not-found]
             except ImportError as exc:
-                raise CameraUnavailableError("OpenCV is required to decode MJPEG streams.") from exc
+                raise CameraUnavailableError(
+                    "OpenCV is required to decode MJPEG streams."
+                ) from exc
             self._cv2 = cv2
         if self._numpy is None:
             try:
@@ -146,13 +162,7 @@ class MjpegCameraSource(CameraSource):
                     "NumPy is required to decode MJPEG streams."
                 ) from exc
             self._numpy = np
-        image = self._cv2.imdecode(
-            self._numpy.frombuffer(payload, dtype=self._numpy.uint8),
-            self._cv2.IMREAD_COLOR,
-        )
-        if image is None:
-            return None
-        return CameraFrame(self.device.device_id, sequence, timestamp_ns, image)
+        return self._cv2, self._numpy
 
     def close(self) -> None:
         self._stop.set()
