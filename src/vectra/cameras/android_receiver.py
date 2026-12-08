@@ -199,15 +199,19 @@ class AndroidStreamReceiver:
                 header = json.loads(header_bytes.decode("utf-8"))
                 if not isinstance(header, dict):
                     raise ValueError("Frame header must be a JSON object")
+                candidate_id = header.get("device_id")
+                if isinstance(candidate_id, str) and candidate_id.strip():
+                    device_id = candidate_id
                 device_id, frame = await self._parse_frame_header(header, reader)
                 self._accept_frame(device_id, frame)
         except asyncio.IncompleteReadError:
             _LOG.info("Android camera connection closed: %s (%s)", device_id, peer)
         except ValueError as exc:
             _LOG.warning("Rejected Android stream from %s: %s", peer, exc)
-            if device_id in self.devices:
-                self.devices[device_id].status = DeviceStatus.ERROR
-                self.devices[device_id].detail = str(exc)
+            if device_id != "unknown":
+                record = self.devices.setdefault(device_id, DeviceRecord(device_id=device_id))
+                record.status = DeviceStatus.ERROR
+                record.detail = str(exc)
         except (ConnectionError, OSError) as exc:
             _LOG.info("Android stream disconnected from %s: %s", peer, exc)
         finally:
