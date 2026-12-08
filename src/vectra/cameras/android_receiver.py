@@ -124,7 +124,9 @@ class AndroidStreamReceiver:
         for writer in active_writers:
             writer.close()
         if active_writers:
-            await asyncio.gather(*(writer.wait_closed() for writer in active_writers), return_exceptions=True)
+            await asyncio.gather(
+                *(writer.wait_closed() for writer in active_writers), return_exceptions=True
+            )
         self._writers.clear()
         if self._udp_transport is not None:
             self._udp_transport.close()
@@ -243,7 +245,11 @@ class AndroidStreamReceiver:
             raise ValueError("Frame height is outside the supported range")
         if encoding not in ("jpeg", "jpg", "png", "webp", "raw"):
             raise ValueError("Unsupported frame encoding")
-        if not isinstance(payload_size, int) or isinstance(payload_size, bool) or not 1 <= payload_size <= self.max_frame_bytes:
+        if (
+            not isinstance(payload_size, int)
+            or isinstance(payload_size, bool)
+            or not 1 <= payload_size <= self.max_frame_bytes
+        ):
             raise ValueError("Frame payload_size is invalid or exceeds configured maximum")
         payload = await reader.readexactly(payload_size)
         frame = VideoFrame(
