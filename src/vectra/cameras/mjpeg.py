@@ -1,0 +1,146 @@
+from __future__ import annotations
+
+import time
+from queue import Empty, Full, Queue
+from threading import Event, Lock, Thread
+from typing import Any
+from urllib.request import Request, urlopen
+
+from vectra.cameras.base import (
+    CameraDevice,
+    CameraFrame,
+    CameraNotRunningError,
+    CameraSource,
+    CameraUnavailableError,
+)
+
+
+class MjpegCameraSource(CameraSource):
+    """Low-latency camera source for HTTP MJPEG streams (including Android IP Webcam)."""
+
+    def __init__(
+        self,
+        device_id: str,
+        url: str,
+        *,
+        name: str | None = None,
+        username: str = "",
+        password: str = "",
+        queue_size: int = 2,
+        cv2_module: Any | None = None,
+        timeout_seconds: float = 5.0,
+    ) -> None:
+        if not device_id.strip() or not url.lower().startswith(("http://", "https://")):
+            raise ValueError("A camera ID and HTTP(S) MJPEG URL are required.")
+        self._device = CameraDevice(device_id, name or device_id, "mjpeg")
+        self.url = url
+        self.username = username
+        self.password = password
+        self._cv2 = cv2_module
+        self._timeout = timeout_seconds
+        self._frames: Queue[tuple[int, int, bytes]] = Queue(maxsize=max(1, queue_size))
+        self._stop = Event()
+        self._lock = Lock()
+        self._thread: Thread | None = None
+        self._open = False
+        self._error = ""
+
+    @property
+    def device(self) -> CameraDevice:
+        return self._device
+
+    @property
+    def is_open(self) -> bool:
+        with self._lock:
+            return self._open
+
+    @property
+    def error(self) -> str:
+        return self._error
+
+    def open(self) -> None:
+        with self._lock:
+            if self._open:
+                return
+            self._stop.clear()
+            self._open = True
+            self._error = ""
+            self._thread = Thread(target=self._reader, name=f"mjpeg-{self.device.device_id}", daemon=True)
+            self._thread.start()
+
+    def _reader(self) -> None:
+        sequence = 0
+        request = Request(self.url, headers={"User-Agent": "VECTRA-NG/1.0"})
+        if self.username:
+            import base64
+            token = base64.b64encode(f"{self.username}:{self.password}".encode()).decode()
+            request.add_header("Authorization", f"Basic {token}")
+        try:
+            with urlopen(request, timeout=self._timeout) as response:
+                buffer = bytearray()
+                while not self._stop.is_set():
+                    chunk = response.read(8192)
+                    if not chunk:
+                        raise ConnectionError("MJPEG stream ended.")
+                    buffer.extend(chunk)
+                    while True:
+                        start = buffer.find(b"\xff\xd8")
+                        if start < 0:
+                            if len(buffer) > 2:
+                                del buffer[:-1]
+                            break
+                        end = buffer.find(b"\xff\xd9", start + 2)
+                        if end < 0:
+                            if start:
+                                del buffer[:start]
+                            if len(buffer) > 8 * 1024 * 1024:
+                                raise ValueError("MJPEG frame exceeded 8 MiB.")
+                            break
+                        jpeg = bytes(buffer[start:end + 2])
+                        del buffer[:end + 2]
+                        sequence += 1
+                        item = (sequence, time.monotonic_ns(), jpeg)
+                        try:
+                            self._frames.put_nowait(item)
+                        except Full:
+                            try:
+                                self._frames.get_nowait()
+                            except Empty:
+                                pass
+                            self._frames.put_nowait(item)
+        except Exception as exc:
+            if not self._stop.is_set():
+                self._error = str(exc)
+        finally:
+            with self._lock:
+                self._open = False
+
+    def read(self) -> CameraFrame | None:
+        if not self.is_open and self._frames.empty():
+            if self._error:
+                raise CameraUnavailableError(f"MJPEG camera '{self.device.device_id}': {self._error}")
+            raise CameraNotRunningError(f"MJPEG camera '{self.device.device_id}' is not running.")
+        try:
+            sequence, timestamp_ns, payload = self._frames.get_nowait()
+        except Empty:
+            return None
+        if self._cv2 is None:
+            try:
+                import cv2  # type: ignore[import-not-found]
+            except ImportError as exc:
+                raise CameraUnavailableError("OpenCV is required to decode MJPEG streams.") from exc
+            self._cv2 = cv2
+        import numpy as np
+        image = self._cv2.imdecode(np.frombuffer(payload, dtype=np.uint8), self._cv2.IMREAD_COLOR)
+        if image is None:
+            return None
+        return CameraFrame(self.device.device_id, sequence, timestamp_ns, image)
+
+    def close(self) -> None:
+        self._stop.set()
+        with self._lock:
+            thread = self._thread
+            self._open = False
+        if thread is not None and thread is not __import__("threading").current_thread():
+            thread.join(timeout=1.0)
+        self._thread = None
