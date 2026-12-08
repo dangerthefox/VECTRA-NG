@@ -11,15 +11,15 @@ from urllib.parse import urlsplit, urlunsplit
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
+    QFileDialog,
     QComboBox,
     QFrame,
-    QFileDialog,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QScrollArea,
     QMainWindow,
+    QScrollArea,
     QMessageBox,
     QPushButton,
     QSizePolicy,
@@ -34,8 +34,8 @@ from vectra.app.services import AppServices
 from vectra.cameras import (
     AndroidCameraHub,
     CameraManager,
-    OpenCVCameraSource,
     MjpegCameraSource,
+    OpenCVCameraSource,
     discover_local_cameras,
 )
 from vectra.cameras.base import CameraError, CameraUnavailableError
@@ -308,6 +308,9 @@ class CameraPage(QWidget):
                 "host": "PC LAN address",
                 "tcp_port": self._android_hub.bound_port,
                 "protocol_version": 1,
+                "preferred_resolution": "960x540",
+                "target_fps": 15,
+                "jpeg_quality": 72,
                 "note": "Phones reconnect using their VECTRA Camera app and saved device IDs.",
             },
             "cameras": cameras,
