@@ -33,7 +33,7 @@ class NetworkCameraSource(CameraSource):
         if queue_size < 1:
             raise ValueError("queue_size must be positive.")
         self._device = CameraDevice(device_id, name, "android")
-        self._frames: Queue[tuple[int, int, int, bytes]] = Queue(maxsize=queue_size)
+        self._frames: Queue[tuple[int, int, int, bool, bytes]] = Queue(maxsize=queue_size)
         self._cv2 = cv2_module
         self._numpy = numpy_module
         self._open = False
@@ -64,11 +64,11 @@ class NetworkCameraSource(CameraSource):
             self._open = True
 
     def push_jpeg(
-        self, sequence: int, payload: bytes, rotation_degrees: int = 0
+        self, sequence: int, payload: bytes, rotation_degrees: int = 0, mirror_horizontal: bool = False
     ) -> None:
         if rotation_degrees not in (0, 90, 180, 270):
             raise ValueError("rotation_degrees must be 0, 90, 180, or 270.")
-        item = (sequence, time.monotonic_ns(), rotation_degrees, payload)
+        item = (sequence, time.monotonic_ns(), rotation_degrees, mirror_horizontal, payload)
         try:
             self._frames.put_nowait(item)
         except Full:
@@ -86,7 +86,7 @@ class NetworkCameraSource(CameraSource):
                 f"Android camera '{self.device.device_id}' is not running."
             )
         try:
-            sequence, timestamp_ns, rotation_degrees, payload = self._frames.get_nowait()
+            sequence, timestamp_ns, rotation_degrees, mirror_horizontal, payload = self._frames.get_nowait()
         except Empty:
             return None
 
@@ -102,6 +102,8 @@ class NetworkCameraSource(CameraSource):
                 270: cv2.ROTATE_90_COUNTERCLOCKWISE,
             }
             image = cv2.rotate(image, rotation_codes[rotation_degrees])
+        if mirror_horizontal:
+            image = cv2.flip(image, 1)
         return CameraFrame(
             camera_id=self.device.device_id,
             sequence=sequence,
@@ -318,8 +320,9 @@ class AndroidCameraHub:
                 if sequence < 0:
                     raise ValueError("Android frame sequence cannot be negative.")
                 rotation_degrees = int(header.get("rotation_degrees", 0))
+                mirror_horizontal = bool(header.get("mirror_horizontal", False))
                 payload = self._receive_exact(client, payload_size)
-                source.push_jpeg(sequence, payload, rotation_degrees)
+                source.push_jpeg(sequence, payload, rotation_degrees, mirror_horizontal)
         except (ConnectionError, OSError, ValueError, KeyError, TypeError):
             pass
         finally:
