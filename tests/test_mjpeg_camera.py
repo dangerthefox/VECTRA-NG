@@ -52,8 +52,9 @@ def test_mjpeg_source_extracts_jpeg_and_keeps_latest_frame(monkeypatch: Any) -> 
         "ipcam",
         "http://127.0.0.1:8080/video",
         cv2_module=FakeCV2(),
+        numpy_module=FakeNumpy(),
+        queue_size=1,
     )
-    source._numpy = FakeNumpy()
     source.open()
 
     frame = None
