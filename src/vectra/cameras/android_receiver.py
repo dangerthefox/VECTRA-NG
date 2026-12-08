@@ -116,18 +116,24 @@ class AndroidStreamReceiver:
 
     async def close(self) -> None:
         self._closed = True
-        if self._server is not None:
-            self._server.close()
-            await self._server.wait_closed()
-            self._server = None
+        server = self._server
+        self._server = None
+        if server is not None:
+            server.close()
+
+        # Close accepted clients before waiting for the listener to finish;
+        # handlers may be blocked waiting for the next frame header.
         active_writers = tuple(self._writers)
         for writer in active_writers:
             writer.close()
+        if server is not None:
+            await server.wait_closed()
         if active_writers:
             await asyncio.gather(
                 *(writer.wait_closed() for writer in active_writers), return_exceptions=True
             )
         self._writers.clear()
+
         if self._udp_transport is not None:
             self._udp_transport.close()
             self._udp_transport = None
