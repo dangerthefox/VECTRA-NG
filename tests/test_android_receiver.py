@@ -119,6 +119,11 @@ def test_queue_drop_is_attributed_to_the_frame_that_was_dropped():
                 encoded = json.dumps(header).encode()
                 writer.write(struct.pack("!4sI", b"VTRF", len(encoded)) + encoded + payload)
                 await writer.drain()
+            deadline = asyncio.get_running_loop().time() + 1
+            while receiver.devices.get("phone_left") is None or receiver.devices["phone_left"].frames_received < 2:
+                if asyncio.get_running_loop().time() >= deadline:
+                    raise TimeoutError("Receiver did not process both test frames")
+                await asyncio.sleep(0.001)
             frame = await receiver.next_frame(timeout=1)
             assert frame.timestamp_ns == 2
             assert receiver.devices["phone_left"].dropped_frames == 1
