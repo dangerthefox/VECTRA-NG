@@ -88,6 +88,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 14f
         })
 
+        addSection(form, "CONNECTION")
         hostInput = addField(form, "PC address", "192.168.1.100")
         portInput = addField(form, "TCP port", "8765").apply {
             inputType = InputType.TYPE_CLASS_NUMBER
@@ -97,6 +98,7 @@ class MainActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
 
+        addSection(form, "LIVE CAMERA PREVIEW")
         previewView = PreviewView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -106,6 +108,7 @@ class MainActivity : AppCompatActivity() {
         }
         form.addView(previewView)
 
+        addSection(form, "CAMERA OPTIONS")
         val cameraOptions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
@@ -129,6 +132,7 @@ class MainActivity : AppCompatActivity() {
         }
         form.addView(cameraOptions)
 
+        addSection(form, "STREAM CONTROL")
         val buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
@@ -157,6 +161,15 @@ class MainActivity : AppCompatActivity() {
             ),
         )
         setContentView(content)
+    }
+
+    private fun addSection(parent: LinearLayout, title: String) {
+        parent.addView(TextView(this).apply {
+            text = title
+            textSize = 12f
+            setTextColor(0xff66c8f2.toInt())
+            setPadding(0, dp(18), 0, dp(4))
+        })
     }
 
     private fun addField(parent: LinearLayout, label: String, value: String): EditText {
