@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Mapping
 
 
 class DeviceStatus(StrEnum):
@@ -47,6 +47,7 @@ class Keypoint3D:
     position: Vec3
     confidence: float
     source_cameras: tuple[str, ...] = ()
+    orientation_euler_deg: Vec3 | None = None
 
 
 @dataclass(frozen=True, slots=True)

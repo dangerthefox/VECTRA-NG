@@ -1,0 +1,46 @@
+{
+  "format_version": 1,
+  "world_frame": "room-origin",
+  "markers": [
+    {
+      "dictionary_name": "DICT_6X6_250",
+      "marker_id": 10,
+      "corners_world_m": [
+        [-1.0, 1.7, 2.0],
+        [-0.8, 1.7, 2.0],
+        [-0.8, 1.5, 2.0],
+        [-1.0, 1.5, 2.0]
+      ]
+    },
+    {
+      "dictionary_name": "DICT_6X6_250",
+      "marker_id": 11,
+      "corners_world_m": [
+        [1.0, 1.7, -2.0],
+        [0.8, 1.7, -2.0],
+        [0.8, 1.5, -2.0],
+        [1.0, 1.5, -2.0]
+      ]
+    },
+    {
+      "dictionary_name": "DICT_6X6_250",
+      "marker_id": 12,
+      "corners_world_m": [
+        [-2.0, 1.7, 1.0],
+        [-2.0, 1.7, 0.8],
+        [-2.0, 1.5, 0.8],
+        [-2.0, 1.5, 1.0]
+      ]
+    },
+    {
+      "dictionary_name": "DICT_6X6_250",
+      "marker_id": 13,
+      "corners_world_m": [
+        [2.0, 1.7, -1.0],
+        [2.0, 1.7, -0.8],
+        [2.0, 1.5, -0.8],
+        [2.0, 1.5, -1.0]
+      ]
+    }
+  ]
+}

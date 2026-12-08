@@ -1,0 +1,22 @@
+{
+  "preferred_provider": null,
+  "allow_automatic_failover": false,
+  "driver4vr": {
+    "enabled": true,
+    "executable_path": null,
+    "auto_launch": false,
+    "pose_transport": {
+      "enabled": false,
+      "status": "not_implemented"
+    }
+  },
+  "native": {
+    "enabled": true,
+    "status": "planned_provider_implementation"
+  },
+  "switching": {
+    "stop_previous_before_starting_next": true,
+    "rollback_on_activation_failure": true,
+    "require_running_provider": true
+  }
+}
