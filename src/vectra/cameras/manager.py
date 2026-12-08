@@ -14,6 +14,7 @@ class CameraDiagnostic:
     backend: str
     status: str
     fps: float
+    resolution: str
     frame_age_ms: float | None
     dropped_frames: int
     detail: str
@@ -27,6 +28,7 @@ class _CameraRuntime:
     frames_received: int = 0
     started_at_ns: int | None = None
     last_frame_ns: int | None = None
+    last_resolution: str = "—"
 
 
 class CameraManager:
@@ -111,6 +113,9 @@ class CameraManager:
             if frame is not None:
                 runtime.frames_received += 1
                 runtime.last_frame_ns = frame.timestamp_ns
+                shape = getattr(frame.image, "shape", ())
+                if len(shape) >= 2:
+                    runtime.last_resolution = f"{shape[1]}×{shape[0]}"
             return frame
 
     def read_all(
@@ -158,6 +163,7 @@ class CameraManager:
                         backend=runtime.source.device.backend,
                         status=runtime.status.value,
                         fps=self._fps(runtime),
+                        resolution=runtime.last_resolution,
                         frame_age_ms=age_ms,
                         dropped_frames=int(getattr(runtime.source, "dropped_frames", 0)),
                         detail=runtime.detail,
