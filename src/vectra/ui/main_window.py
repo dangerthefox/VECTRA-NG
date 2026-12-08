@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
+    QScrollArea,
     QMainWindow,
     QPushButton,
     QSizePolicy,
@@ -27,6 +29,7 @@ from vectra.cameras import (
     AndroidCameraHub,
     CameraManager,
     OpenCVCameraSource,
+    MjpegCameraSource,
     discover_local_cameras,
 )
 from vectra.cameras.base import CameraError, CameraUnavailableError
@@ -154,13 +157,21 @@ class CameraPage(QWidget):
         self._device_timer.start()
 
     def _build_ui(self) -> None:
-        root = QVBoxLayout(self)
-        root.setContentsMargins(26, 22, 26, 22)
-        root.setSpacing(16)
+        page_layout = QVBoxLayout(self)
+        page_layout.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        content = QWidget()
+        root = QVBoxLayout(content)
+        root.setContentsMargins(24, 20, 24, 24)
+        root.setSpacing(14)
+        scroll.setWidget(content)
+        page_layout.addWidget(scroll)
         root.addLayout(
             heading("Cameras", "Discover local cameras and connect Android phones over Wi-Fi.")
         )
-        controls = QHBoxLayout()
+        controls = QGridLayout()
         self.camera_select = QComboBox()
         scan = QPushButton("Scan cameras")
         scan.clicked.connect(self.scan_cameras)
@@ -171,11 +182,11 @@ class CameraPage(QWidget):
         start_all.clicked.connect(self.start_all_previews)
         stop = QPushButton("Stop all")
         stop.clicked.connect(self.stop_preview)
-        controls.addWidget(self.camera_select, 1)
-        controls.addWidget(scan)
-        controls.addWidget(add)
-        controls.addWidget(start_all)
-        controls.addWidget(stop)
+        controls.addWidget(self.camera_select, 0, 0, 1, 2)
+        controls.addWidget(scan, 1, 0)
+        controls.addWidget(add, 1, 1)
+        controls.addWidget(start_all, 1, 2)
+        controls.addWidget(stop, 1, 3)
         root.addLayout(controls)
 
         preview_panel = panel()
@@ -189,6 +200,55 @@ class CameraPage(QWidget):
         self.camera_status = QLabel(self._hub_status_text())
         self.camera_status.setObjectName("muted")
         root.addWidget(self.camera_status)
+
+        ip_panel = panel()
+        ip_layout = QVBoxLayout(ip_panel)
+        ip_layout.addWidget(QLabel("ADD AN IP CAMERA · MJPEG"))
+        ip_help = QLabel(
+            "Paste the MJPEG video URL from an Android IP camera app. "
+            "For IP Webcam, this is commonly http://PHONE-IP:8080/video. "
+            "Keep the phone and PC on the same Wi-Fi network."
+        )
+        ip_help.setObjectName("muted")
+        ip_help.setWordWrap(True)
+        ip_layout.addWidget(ip_help)
+        ip_form = QGridLayout()
+        self.mjpeg_id_input = QLineEdit("android_ip_cam")
+        self.mjpeg_url_input = QLineEdit()
+        self.mjpeg_url_input.setPlaceholderText("http://192.168.1.50:8080/video")
+        connect_ip = QPushButton("Connect IP camera")
+        connect_ip.setObjectName("primary")
+        connect_ip.clicked.connect(self.connect_mjpeg_camera)
+        ip_form.addWidget(QLabel("Camera ID"), 0, 0)
+        ip_form.addWidget(self.mjpeg_id_input, 0, 1)
+        ip_form.addWidget(QLabel("MJPEG URL"), 1, 0)
+        ip_form.addWidget(self.mjpeg_url_input, 1, 1)
+        ip_form.addWidget(connect_ip, 0, 2, 2, 1)
+        ip_layout.addLayout(ip_form)
+        root.addWidget(ip_panel)
+
+    def connect_mjpeg_camera(self) -> None:
+        camera_id = self.mjpeg_id_input.text().strip()
+        url = self.mjpeg_url_input.text().strip()
+        if not camera_id or not url:
+            self.camera_status.setText("Enter a camera ID and MJPEG URL.")
+            return
+        if camera_id in self._manager.camera_ids:
+            self.camera_status.setText(f"Camera ID '{camera_id}' is already registered.")
+            return
+        try:
+            source = MjpegCameraSource(camera_id, url, name=camera_id)
+            self._manager.register(source)
+            self.refresh_camera_list()
+            index = self.camera_select.findData(camera_id)
+            if index >= 0:
+                self.camera_select.setCurrentIndex(index)
+            self._start_camera(camera_id)
+            self.camera_status.setText(
+                f"Added MJPEG camera '{camera_id}'. If it does not start, check the stream URL."
+            )
+        except (ValueError, OSError) as exc:
+            self.camera_status.setText(f"Could not add MJPEG camera: {exc}")
 
     def _hub_endpoint_text(self) -> str:
         if not self._android_hub.is_running:
