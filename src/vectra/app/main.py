@@ -81,7 +81,7 @@ def main() -> int:
         except KeyboardInterrupt:
             return 130
     try:
-        from PySide6.QtWidgets import QApplication, QLabel, QMainWindow
+        from PySide6.QtWidgets import QApplication, QLabel, QMainWindow  # type: ignore[import-not-found]
     except ImportError:
         print(
             "VECTRA-NG core is installed. Install the desktop UI with "
@@ -98,7 +98,7 @@ def main() -> int:
         "VECTRA-NG\n\nFoundation build — run 'vectra-ng receiver' to accept Android camera streams."
     ))
     window.show()
-    return app.exec()
+    return int(app.exec())
 
 
 if __name__ == "__main__":
