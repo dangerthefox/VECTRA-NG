@@ -122,6 +122,9 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(8), 0, 0, 0)
         }
         cameraOptions.addView(mirrorToggle, LinearLayout.LayoutParams(0, dp(48), 1f))
+        mirrorToggle.setOnCheckedChangeListener { _, checked ->
+            previewView.scaleX = if (useFrontCamera && checked) -1f else 1f
+        }
         form.addView(cameraOptions)
 
         val buttons = LinearLayout(this).apply {
