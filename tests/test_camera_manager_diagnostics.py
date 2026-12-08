@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import time
-from typing import Any
 
 from vectra.cameras.base import CameraDevice, CameraFrame, CameraSource
 from vectra.cameras.manager import CameraManager
