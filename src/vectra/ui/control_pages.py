@@ -13,7 +13,9 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
+    QGridLayout,
     QFrame,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -160,12 +162,48 @@ class CalibrationPage(QWidget):
         marker_help.setWordWrap(True)
         marker_help.setObjectName("muted")
         marker_layout.addWidget(marker_help)
-        self.marker_editor = QPlainTextEdit()
-        self.marker_editor.setMinimumHeight(190)
-        self.marker_editor.setPlaceholderText("Room marker layout JSON…")
-        self.marker_editor.setPlainText(self._marker_layout_json())
-        marker_layout.addWidget(self.marker_editor)
+        marker_form = QGridLayout()
+        self.marker_list = QComboBox()
+        self.marker_list.currentIndexChanged.connect(self.load_marker_fields)
+        marker_form.addWidget(QLabel("Marker"), 0, 0)
+        marker_form.addWidget(self.marker_list, 0, 1, 1, 3)
+        self.marker_dictionary = QComboBox()
+        self.marker_dictionary.addItems(["DICT_6X6_250", "DICT_4X4_50"])
+        self.marker_id = QSpinBox()
+        self.marker_id.setRange(0, 9999)
+        marker_form.addWidget(QLabel("Dictionary"), 1, 0)
+        marker_form.addWidget(self.marker_dictionary, 1, 1)
+        marker_form.addWidget(QLabel("Marker ID"), 1, 2)
+        marker_form.addWidget(self.marker_id, 1, 3)
+        self.marker_corner_inputs: list[tuple[QDoubleSpinBox, QDoubleSpinBox, QDoubleSpinBox]] = []
+        for corner_index, corner_name in enumerate(
+            ("Top-left", "Top-right", "Bottom-right", "Bottom-left")
+        ):
+            marker_form.addWidget(QLabel(corner_name), corner_index + 2, 0)
+            fields: list[QDoubleSpinBox] = []
+            for axis_index, axis in enumerate(("X", "Y", "Z")):
+                field = QDoubleSpinBox()
+                field.setRange(-1000.0, 1000.0)
+                field.setDecimals(4)
+                field.setSingleStep(0.01)
+                field.setSuffix(" m")
+                field.setPrefix(axis + " ")
+                marker_form.addWidget(field, corner_index + 2, axis_index + 1)
+                fields.append(field)
+            self.marker_corner_inputs.append((fields[0], fields[1], fields[2]))
+        marker_layout.addLayout(marker_form)
         marker_actions = QHBoxLayout()
+        add_marker = QPushButton("Add marker")
+        add_marker.clicked.connect(self.add_marker)
+        update_marker = QPushButton("Update selected")
+        update_marker.setObjectName("primary")
+        update_marker.clicked.connect(self.update_marker)
+        remove_marker = QPushButton("Remove selected")
+        remove_marker.clicked.connect(self.remove_marker)
+        marker_actions.addWidget(add_marker)
+        marker_actions.addWidget(update_marker)
+        marker_actions.addWidget(remove_marker)
+        marker_file_actions = QHBoxLayout()
         import_markers = QPushButton("Import JSON…")
         import_markers.clicked.connect(self.import_marker_layout)
         apply_markers = QPushButton("Apply & save layout")
@@ -177,6 +215,7 @@ class CalibrationPage(QWidget):
         marker_actions.addWidget(apply_markers)
         marker_actions.addWidget(export_markers)
         marker_layout.addLayout(marker_actions)
+        marker_layout.addLayout(marker_file_actions)
         root.addWidget(marker_card)
 
         profile_card = _panel()
@@ -228,6 +267,15 @@ class CalibrationPage(QWidget):
 
         self.refresh_cameras()
         self.refresh_profiles()
+        self._marker_rows = [
+            {
+                "dictionary_name": marker.dictionary_name,
+                "marker_id": marker.marker_id,
+                "corners_world_m": [list(point) for point in marker.corners_world_m],
+            }
+            for marker in self._services.marker_definitions
+        ]
+        self._refresh_marker_list()
         self._refresh_draft_status()
         self._camera_refresh_timer.start()
 
@@ -390,30 +438,104 @@ class CalibrationPage(QWidget):
                 "No saved profiles found. Import a complete profile after solving room extrinsics."
             )
 
+    def _marker_definitions_from_controls(self) -> list[dict[str, Any]]:
+        if not hasattr(self, "marker_list"):
+            return []
+        return getattr(self, "_marker_rows", [])
+
+    def _refresh_marker_list(self, selected: int = 0) -> None:
+        self.marker_list.blockSignals(True)
+        self.marker_list.clear()
+        rows = self._marker_definitions_from_controls()
+        for row in rows:
+            self.marker_list.addItem(
+                f"{row['dictionary_name']} · ID {row['marker_id']}"
+            )
+        if rows:
+            self.marker_list.setCurrentIndex(max(0, min(selected, len(rows) - 1)))
+        self.marker_list.blockSignals(False)
+        self.load_marker_fields(self.marker_list.currentIndex())
+
+    def load_marker_fields(self, index: int) -> None:
+        rows = self._marker_definitions_from_controls()
+        if index < 0 or index >= len(rows):
+            return
+        row = rows[index]
+        dictionary_index = self.marker_dictionary.findText(row["dictionary_name"])
+        if dictionary_index < 0:
+            self.marker_dictionary.addItem(row["dictionary_name"])
+            dictionary_index = self.marker_dictionary.findText(row["dictionary_name"])
+        self.marker_dictionary.setCurrentIndex(dictionary_index)
+        self.marker_id.setValue(int(row["marker_id"]))
+        for fields, point in zip(self.marker_corner_inputs, row["corners_world_m"]):
+            for field, coordinate in zip(fields, point):
+                field.setValue(float(coordinate))
+
+    def _read_marker_fields(self) -> dict[str, Any]:
+        return {
+            "dictionary_name": self.marker_dictionary.currentText(),
+            "marker_id": self.marker_id.value(),
+            "corners_world_m": [
+                [axis.value() for axis in fields]
+                for fields in self.marker_corner_inputs
+            ],
+        }
+
+    def add_marker(self) -> None:
+        row = self._read_marker_fields()
+        rows = self._marker_definitions_from_controls()
+        if any(
+            item["dictionary_name"] == row["dictionary_name"]
+            and item["marker_id"] == row["marker_id"]
+            for item in rows
+        ):
+            self.marker_status.setText("That dictionary and marker ID already exist.")
+            return
+        rows.append(row)
+        self._marker_rows = rows
+        self._refresh_marker_list(len(rows) - 1)
+        self.marker_status.setText("Marker added. Apply & save layout to persist it.")
+
+    def update_marker(self) -> None:
+        index = self.marker_list.currentIndex()
+        rows = self._marker_definitions_from_controls()
+        if index < 0 or index >= len(rows):
+            self.marker_status.setText("Select a marker to update.")
+            return
+        row = self._read_marker_fields()
+        if any(
+            other_index != index
+            and item["dictionary_name"] == row["dictionary_name"]
+            and item["marker_id"] == row["marker_id"]
+            for other_index, item in enumerate(rows)
+        ):
+            self.marker_status.setText("That dictionary and marker ID already exist.")
+            return
+        rows[index] = row
+        self._marker_rows = rows
+        self._refresh_marker_list(index)
+        self.marker_status.setText("Marker updated. Apply & save layout to persist it.")
+
+    def remove_marker(self) -> None:
+        index = self.marker_list.currentIndex()
+        rows = self._marker_definitions_from_controls()
+        if index < 0 or index >= len(rows):
+            self.marker_status.setText("Select a marker to remove.")
+            return
+        rows.pop(index)
+        self._marker_rows = rows
+        self._refresh_marker_list(max(0, index - 1))
+        self.marker_status.setText("Marker removed. Apply & save layout to persist it.")
+
     def _marker_layout_json(self) -> str:
-        if self._services.marker_definitions:
-            markers = [
-                {
-                    "dictionary_name": marker.dictionary_name,
-                    "marker_id": marker.marker_id,
-                    "corners_world_m": marker.corners_world_m,
-                }
-                for marker in self._services.marker_definitions
-            ]
-        else:
-            # Editable starter example only; it is not saved until Apply is pressed.
-            markers = [
-                {
-                    "dictionary_name": "DICT_6X6_250",
-                    "marker_id": 0,
-                    "corners_world_m": [
-                        [-0.05, 0.05, 1.5],
-                        [0.05, 0.05, 1.5],
-                        [0.05, -0.05, 1.5],
-                        [-0.05, -0.05, 1.5],
-                    ],
-                }
-            ]
+        markers = [
+            {
+                "dictionary_name": marker.dictionary_name,
+                "marker_id": marker.marker_id,
+                "corners_world_m": marker.corners_world_m,
+            }
+            for marker in self._services.marker_definitions
+        ]
         return json.dumps(
             {
                 "format_version": 1,
@@ -424,41 +546,31 @@ class CalibrationPage(QWidget):
         )
 
     def _parse_marker_editor(self) -> tuple[str, tuple[RoomMarkerDefinition, ...]]:
-        payload = json.loads(self.marker_editor.toPlainText())
-        if isinstance(payload, dict):
-            items = payload.get("markers", [])
-            world_frame = str(payload.get("world_frame", "room-origin")).strip()
-        else:
-            items = payload
-            world_frame = "room-origin"
+        world_frame = self.world_frame_input.text().strip()
         if not world_frame:
             raise ValueError("World frame name cannot be empty.")
-        if not isinstance(items, list) or not items:
-            raise ValueError("Add at least one marker to the markers array.")
+        rows = self._marker_definitions_from_controls()
+        if not rows:
+            raise ValueError("Add at least one room marker.")
         definitions: list[RoomMarkerDefinition] = []
         identities: set[tuple[str, int]] = set()
-        for index, item in enumerate(items):
-            if not isinstance(item, dict):
-                raise ValueError(f"Marker {index + 1} must be a JSON object.")
+        for index, item in enumerate(rows):
             dictionary_name = str(item["dictionary_name"]).strip()
             marker_id = int(item["marker_id"])
+            identity = (dictionary_name, marker_id)
             if not dictionary_name or marker_id < 0:
                 raise ValueError(f"Marker {index + 1} needs a dictionary and non-negative ID.")
-            identity = (dictionary_name, marker_id)
             if identity in identities:
-                raise ValueError(
-                    f"Duplicate marker: {dictionary_name} / ID {marker_id}."
-                )
+                raise ValueError(f"Duplicate marker: {dictionary_name} / ID {marker_id}.")
             identities.add(identity)
-            corners = tuple(
-                (float(point[0]), float(point[1]), float(point[2]))
-                for point in item["corners_world_m"]
-            )
             definitions.append(
                 RoomMarkerDefinition(
                     dictionary_name=dictionary_name,
                     marker_id=marker_id,
-                    corners_world_m=corners,
+                    corners_world_m=tuple(
+                        (float(point[0]), float(point[1]), float(point[2]))
+                        for point in item["corners_world_m"]
+                    ),
                 )
             )
         return world_frame, tuple(definitions)
@@ -487,7 +599,25 @@ class CalibrationPage(QWidget):
             return
         try:
             payload = json.loads(Path(source).read_text(encoding="utf-8"))
-            self.marker_editor.setPlainText(json.dumps(payload, indent=2))
+            items = payload.get("markers", []) if isinstance(payload, dict) else payload
+            self._marker_rows = [
+                {
+                    "dictionary_name": str(item["dictionary_name"]),
+                    "marker_id": int(item["marker_id"]),
+                    "corners_world_m": [
+                        [float(point[0]), float(point[1]), float(point[2])]
+                        for point in item["corners_world_m"]
+                    ],
+                }
+                for item in items
+            ]
+            world_frame = (
+                str(payload.get("world_frame", "room-origin"))
+                if isinstance(payload, dict)
+                else "room-origin"
+            )
+            self.world_frame_input.setText(world_frame)
+            self._refresh_marker_list()
             self.apply_marker_layout()
         except (OSError, json.JSONDecodeError, TypeError) as exc:
             self.marker_status.setText(f"Marker layout import failed: {exc}")
