@@ -117,7 +117,10 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener {
                 useFrontCamera = !useFrontCamera
                 if (streamClient?.isConnected == true) startCamera()
-                else setStatus(if (useFrontCamera) "Front camera selected." else "Back camera selected.")
+                else {
+                    val selected = if (useFrontCamera) "Front camera" else "Back camera"
+                    setStatus("$selected selected.")
+                }
             }
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         mirrorToggle = CheckBox(this).apply {
