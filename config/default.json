@@ -1,6 +1,19 @@
 {
   "application": {"name": "VECTRA-NG", "version": "0.1.0"},
-  "cameras": {"target_fps": 30, "sync_tolerance_ms": 12, "sources": []},
+  "cameras": {
+    "target_fps": 30,
+    "sync_tolerance_ms": 12,
+    "sources": [],
+    "android": {
+      "enabled": true,
+      "bind_host": "0.0.0.0",
+      "tcp_port": 8765,
+      "udp_port": 5005,
+      "max_frame_mb": 32,
+      "queue_size": 8,
+      "device_timeout_s": 5
+    }
+  },
   "calibration": {"require_valid_room_calibration_for_live_output": true},
   "tracking": {"pose_model": "yolo11n-pose.pt", "minimum_confidence": 0.35},
   "outputs": {"enabled": [], "osc": {"host": "127.0.0.1", "port": 9000}},

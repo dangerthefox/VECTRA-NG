@@ -4,7 +4,7 @@
 
 VECTRA-NG is a clean-slate successor to VECTRA. It separates camera acquisition, synchronization, calibration, pose estimation, multi-camera fusion, skeletal solving, recording, and output adapters into independently testable subsystems.
 
-> Foundation release: this commit establishes the architecture and developer workflow. Hardware capture, calibrated reconstruction, and VR output will arrive in staged milestones.
+> Connectivity milestone: VECTRA-NG now includes a multi-device Android TCP frame receiver and UDP telemetry listener. Camera decoding, calibration, pose tracking, and VR output remain staged milestones.
 
 ## Design goals
 - Windows and Linux first, with macOS compatibility in mind
@@ -53,11 +53,11 @@ A detector returning keypoints does not make a pose safe to publish. Live output
 - [x] Calibration-aware live-output safety gate
 - [x] Unit-test and CI foundation
 - [ ] USB/IP camera capture and device diagnostics
-- [ ] Android phone streaming client
+- [x] Android TCP frame receiver and UDP telemetry listener
 - [ ] Intrinsic and shared-marker extrinsic calibration
 - [ ] Multi-camera triangulation and pose fusion
 - [ ] Skeleton constraints, IK, and floor alignment
 - [ ] VRChat OSC, then Resonite and SlimeVR adapters
 - [ ] Recording, playback, export, and full studio UI
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
+Run `vectra-ng receiver` to start the Android receiver. See [Android streaming protocol](docs/ANDROID_STREAMING.md), [architecture](docs/ARCHITECTURE.md), and [roadmap](docs/ROADMAP.md).
