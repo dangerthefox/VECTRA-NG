@@ -44,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     private var streamClient: AndroidCameraStreamClient? = null
     private var useFrontCamera = false
     private var lastFrameAtMs = 0L
+    @Volatile private var mirrorHorizontal = false
 
     private val cameraPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -123,6 +124,7 @@ class MainActivity : AppCompatActivity() {
         }
         cameraOptions.addView(mirrorToggle, LinearLayout.LayoutParams(0, dp(48), 1f))
         mirrorToggle.setOnCheckedChangeListener { _, checked ->
+            mirrorHorizontal = checked
             previewView.scaleX = if (useFrontCamera && checked) -1f else 1f
         }
         form.addView(cameraOptions)
@@ -259,7 +261,7 @@ class MainActivity : AppCompatActivity() {
                                         image.width,
                                         image.height,
                                         image.imageInfo.rotationDegrees,
-                                        mirrorToggle.isChecked,
+                                        mirrorHorizontal,
                                     )
                                 }
                             }
