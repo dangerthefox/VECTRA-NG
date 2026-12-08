@@ -7,6 +7,10 @@ from vectra.cameras.base import CameraDevice, CameraFrame, CameraSource
 from vectra.cameras.manager import CameraManager
 
 
+class FakeImage:
+    shape = (480, 640, 3)
+
+
 class FakeCamera(CameraSource):
     def __init__(self) -> None:
         self._device = CameraDevice("phone_a", "Phone A", "android")
@@ -25,7 +29,7 @@ class FakeCamera(CameraSource):
         self._open = True
 
     def read(self) -> CameraFrame | None:
-        return CameraFrame("phone_a", 1, time.monotonic_ns(), object())
+        return CameraFrame("phone_a", 1, time.monotonic_ns(), FakeImage())
 
     def close(self) -> None:
         self._open = False
@@ -42,6 +46,7 @@ def test_camera_diagnostics_report_status_fps_age_and_drops() -> None:
     assert diagnostic.camera_id == "phone_a"
     assert diagnostic.backend == "android"
     assert diagnostic.status == "streaming"
+    assert diagnostic.resolution == "640×480"
     assert diagnostic.frame_age_ms is not None
     assert diagnostic.frame_age_ms >= 0
     assert diagnostic.dropped_frames == 3
