@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QScrollArea,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QSizePolicy,
     QStackedWidget,
@@ -146,6 +147,8 @@ class CameraPage(QWidget):
         self._preview_labels: dict[str, QLabel] = {}
         self._preview_tiles: dict[str, QFrame] = {}
         self._cv2: Any = None
+        self._mjpeg_sources: dict[str, MjpegCameraSource] = {}
+        self._certificate_prompts: set[str] = set()
         self._timer = QTimer(self)
         self._timer.setInterval(33)
         self._timer.timeout.connect(self._read_frames)
@@ -239,6 +242,7 @@ class CameraPage(QWidget):
         try:
             source = MjpegCameraSource(camera_id, url, name=camera_id)
             self._manager.register(source)
+            self._mjpeg_sources[camera_id] = source
             self.refresh_camera_list()
             index = self.camera_select.findData(camera_id)
             if index >= 0:
@@ -374,6 +378,40 @@ class CameraPage(QWidget):
         if self._cv2 is None:
             return
         for camera_id in tuple(self._active_camera_ids):
+            source = self._mjpeg_sources.get(camera_id)
+            if source is not None:
+                fingerprint = source.pending_certificate_fingerprint
+                if fingerprint and camera_id not in self._certificate_prompts:
+                    self._certificate_prompts.add(camera_id)
+                    message = QMessageBox(self)
+                    message.setIcon(QMessageBox.Icon.Warning)
+                    message.setWindowTitle("Untrusted camera certificate")
+                    message.setText(
+                        f"'{camera_id}' is using an HTTPS certificate that Windows does not trust."
+                    )
+                    message.setInformativeText(
+                        "VECTRA found this server certificate's SHA-256 fingerprint:\\n\\n"
+                        f"{fingerprint}\\n\\n"
+                        "Only accept this if you recognize and trust this camera/server. "
+                        "Accepting pins this exact certificate for this camera connection. "
+                        "A changed certificate will be rejected."
+                    )
+                    accept_button = message.addButton(
+                        "Accept fingerprint", QMessageBox.ButtonRole.AcceptRole
+                    )
+                    message.addButton("Reject", QMessageBox.ButtonRole.RejectRole)
+                    message.exec()
+                    if message.clickedButton() is accept_button:
+                        source.approve_certificate(fingerprint)
+                        self.camera_status.setText(
+                            f"Accepted SHA-256 certificate pin for '{camera_id}'. Reconnecting…"
+                        )
+                    else:
+                        source.reject_certificate(fingerprint)
+                        self.camera_status.setText(
+                            f"Rejected HTTPS certificate for '{camera_id}'."
+                        )
+                    self._certificate_prompts.discard(camera_id)
             try:
                 frame = self._manager.read(camera_id)
             except (CameraError, KeyError) as exc:
