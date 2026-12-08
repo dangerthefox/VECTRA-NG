@@ -8,9 +8,9 @@ This is the Android companion app for VECTRA-NG's v1 phone-camera stream receive
 - Configurable PC IPv4/hostname, TCP video port, UDP telemetry port and stable device ID
 - TCP JPEG frame streaming using the existing `VTRF` length-prefixed protocol
 - UDP heartbeat telemetry with device state, measured FPS and battery percentage
-- Automatic reconnect after a failed video connection
+- Bounded exponential reconnect after a failed video connection
 - Persistent connection settings
-- 960×540 JPEG capture, quality 72, paced to approximately 15 frames per second
+- 960×540 JPEG capture at quality 72, targeting 15 frames per second (actual rate depends on the phone and network)
 
 ## Build an APK
 
