@@ -23,6 +23,7 @@ class AndroidCameraStreamClient(
         val width: Int,
         val height: Int,
         val rotationDegrees: Int,
+        val mirrorHorizontal: Boolean,
         val jpeg: ByteArray,
     )
 
@@ -46,6 +47,7 @@ class AndroidCameraStreamClient(
         val connection = Socket()
         try {
             connection.tcpNoDelay = true
+            connection.keepAlive = true
             connection.connect(InetSocketAddress(host, port), 5000)
             connection.soTimeout = 5000
 
@@ -90,6 +92,7 @@ class AndroidCameraStreamClient(
         width: Int,
         height: Int,
         rotationDegrees: Int,
+        mirrorHorizontal: Boolean = false,
     ): Boolean {
         if (!connected.get() || jpeg.isEmpty()) return false
         val packet = FramePacket(
@@ -97,6 +100,7 @@ class AndroidCameraStreamClient(
             width = width,
             height = height,
             rotationDegrees = rotationDegrees,
+            mirrorHorizontal = mirrorHorizontal,
             jpeg = jpeg,
         )
         if (queue.offer(packet)) return true
@@ -131,6 +135,7 @@ class AndroidCameraStreamClient(
                     .put("width", frame.width)
                     .put("height", frame.height)
                     .put("rotation_degrees", frame.rotationDegrees)
+                    .put("mirror_horizontal", frame.mirrorHorizontal)
                     .toString()
                     .toByteArray(Charsets.UTF_8)
 
