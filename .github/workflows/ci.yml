@@ -1,19 +1,30 @@
 name: CI
 
 on:
-  push:
-  pull_request:
+  # Deliberately manual: normal pushes and pull requests must not start builds.
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: Python checks (Windows self-hosted)
+    runs-on: [self-hosted, Windows, X64]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e ".[dev]"
-      - run: ruff check .
-      - run: mypy src
-      - run: pytest
+      - name: Install development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Ruff
+        run: python -m ruff check .
+      - name: Mypy
+        run: python -m mypy src
+      - name: Pytest
+        run: python -m pytest -v
