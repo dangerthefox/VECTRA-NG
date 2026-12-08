@@ -52,17 +52,17 @@ $sdkManager = Join-Path $latest "bin\sdkmanager.bat"
 [System.IO.File]::AppendAllText(
     $env:GITHUB_ENV,
     "ANDROID_HOME=$sdkRoot`nANDROID_SDK_ROOT=$sdkRoot`n",
-    (New-Object System.Text.UTF8Encoding($false))
+    ([System.Text.UTF8Encoding]::new($false))
 )
 
 Write-Host "Accepting Android SDK licenses..."
-1..30 | ForEach-Object { "y" } | & $sdkManager --sdk_root="$sdkRoot" --licenses
+1..30 | ForEach-Object { "y" } | & $sdkManager --sdk_root="$sdkRoot" --licenses 2>&1 | Out-Host
 if ($LASTEXITCODE -ne 0) {
     throw "Android SDK license acceptance failed with exit code $LASTEXITCODE."
 }
 
 Write-Host "Android command-line tools installed successfully."
-& $sdkManager --sdk_root="$sdkRoot" --version
+& $sdkManager --sdk_root="$sdkRoot" --version 2>&1 | Out-Host
 if ($LASTEXITCODE -ne 0) {
     throw "Android sdkmanager validation failed with exit code $LASTEXITCODE."
 }
