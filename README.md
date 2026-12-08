@@ -8,7 +8,7 @@ VECTRA-NG separates camera acquisition, synchronization, calibration, pose estim
 
 ## Design goals
 - Windows and Linux first, with macOS compatibility in mind
-- USB and Android TCP/JPEG camera sources behind one camera interface
+- USB, native Android TCP/JPEG, and HTTP MJPEG IP-camera sources behind one camera interface
 - Pluggable tracking providers: VECTRA Native and external engines such as Driver4VR
 - Explicit calibration, synchronization, and tracking health
 - No live tracking output until a fresh, valid fused 3D pose exists
@@ -66,6 +66,8 @@ camera and streams JPEG frames over the documented protocol.
 - Successful runs upload the `vectra-camera-debug-apk` artifact.
 - Normal pushes and pull requests do not trigger APK compilation.
 - Protocol and connection instructions: [docs/ANDROID_CAMERA_PROTOCOL.md](docs/ANDROID_CAMERA_PROTOCOL.md).
+- Native app supports front/back camera switching and horizontal mirroring; it prioritizes fresh frames at 960×540 and about 15 FPS.
+- Third-party Android IP camera apps can connect through their HTTP MJPEG stream URL. See [docs/ANDROID_AND_IP_CAMERAS.md](docs/ANDROID_AND_IP_CAMERAS.md).
 
 ## GitHub Actions build policy
 VECTRA-NG uses the project's registered **Windows self-hosted runner** for CI
@@ -78,7 +80,8 @@ the standard `self-hosted`, `Windows`, and `X64` labels.
 ## Native tracking and calibration
 The native foundation includes:
 - OpenCV local camera discovery and capture
-- Android TCP/JPEG ingestion with bounded latest-frame queues and disconnect handling
+- Android TCP/JPEG ingestion with bounded latest-frame queues, rotation/mirror metadata, and disconnect handling
+- HTTP MJPEG ingestion for Android IP camera apps, with a background reader and stale-frame dropping
 - Timestamp-skew validation across camera observations
 - ArUco detection for a 4x4 headset dictionary and 6x6 room-marker dictionary
 - Chessboard intrinsic calibration and marker-based camera-to-room extrinsics
