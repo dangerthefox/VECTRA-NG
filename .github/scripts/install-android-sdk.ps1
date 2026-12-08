@@ -11,7 +11,11 @@ $toolsRoot = Join-Path $extractRoot "cmdline-tools"
 $latest = Join-Path $sdkRoot "cmdline-tools\latest"
 $downloadUrl = "https://dl.google.com/android/repository/commandlinetools-win-12266719_latest.zip"
 
-New-Item -ItemType Directory -Force -Path $sdkRoot, $extractRoot | Out-Null
+New-Item -ItemType Directory -Force -Path $sdkRoot | Out-Null
+if (Test-Path -LiteralPath $extractRoot) {
+    Remove-Item -LiteralPath $extractRoot -Recurse -Force
+}
+New-Item -ItemType Directory -Force -Path $extractRoot | Out-Null
 if (Test-Path -LiteralPath $zipPath) {
     Remove-Item -LiteralPath $zipPath -Force
 }
@@ -45,8 +49,11 @@ $env:ANDROID_HOME = $sdkRoot
 $env:ANDROID_SDK_ROOT = $sdkRoot
 $sdkManager = Join-Path $latest "bin\sdkmanager.bat"
 
-"ANDROID_HOME=$sdkRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-"ANDROID_SDK_ROOT=$sdkRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+[System.IO.File]::AppendAllText(
+    $env:GITHUB_ENV,
+    "ANDROID_HOME=$sdkRoot`nANDROID_SDK_ROOT=$sdkRoot`n",
+    (New-Object System.Text.UTF8Encoding($false))
+)
 
 Write-Host "Accepting Android SDK licenses..."
 1..30 | ForEach-Object { "y" } | & $sdkManager --sdk_root="$sdkRoot" --licenses
