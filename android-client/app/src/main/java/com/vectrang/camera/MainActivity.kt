@@ -6,6 +6,7 @@ import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.YuvImage
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.InputType
 import android.util.Size
 import android.view.ViewGroup
@@ -27,7 +28,6 @@ import androidx.core.content.ContextCompat
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import android.os.SystemClock
 
 class MainActivity : AppCompatActivity() {
     private lateinit var previewView: PreviewView
