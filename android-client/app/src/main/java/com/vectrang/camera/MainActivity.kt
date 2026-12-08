@@ -10,6 +10,7 @@ import android.text.InputType
 import android.util.Size
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -26,6 +27,7 @@ import androidx.core.content.ContextCompat
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import android.os.SystemClock
 
 class MainActivity : AppCompatActivity() {
     private lateinit var previewView: PreviewView
@@ -34,11 +36,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var portInput: EditText
     private lateinit var deviceIdInput: EditText
     private lateinit var tokenInput: EditText
+    private lateinit var mirrorToggle: CheckBox
     private lateinit var cameraExecutor: ExecutorService
     private lateinit var networkExecutor: ExecutorService
 
     private var cameraProvider: ProcessCameraProvider? = null
     private var streamClient: AndroidCameraStreamClient? = null
+    private var useFrontCamera = false
+    private var lastFrameAtMs = 0L
 
     private val cameraPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -73,7 +78,12 @@ class MainActivity : AppCompatActivity() {
         }
         form.addView(title)
         form.addView(TextView(this).apply {
-            text = "Stream this phone's camera to your VECTRA-NG desktop."
+            text = "WIRELESS TRACKING CAMERA"
+            textSize = 13f
+            setTextColor(0xff66c8f2.toInt())
+        })
+        form.addView(TextView(this).apply {
+            text = "Connect to the VECTRA hub on the same Wi-Fi network."
             textSize = 14f
         })
 
@@ -94,6 +104,25 @@ class MainActivity : AppCompatActivity() {
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
         form.addView(previewView)
+
+        val cameraOptions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        cameraOptions.addView(Button(this).apply {
+            text = "Switch camera"
+            setOnClickListener {
+                useFrontCamera = !useFrontCamera
+                if (streamClient?.isConnected == true) startCamera()
+                else setStatus(if (useFrontCamera) "Front camera selected." else "Back camera selected.")
+            }
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        mirrorToggle = CheckBox(this).apply {
+            text = "Mirror image"
+            setTextColor(0xffdce6f4.toInt())
+            setPadding(dp(8), 0, 0, 0)
+        }
+        cameraOptions.addView(mirrorToggle, LinearLayout.LayoutParams(0, dp(48), 1f))
+        form.addView(cameraOptions)
 
         val buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -209,7 +238,7 @@ class MainActivity : AppCompatActivity() {
                     it.setSurfaceProvider(previewView.surfaceProvider)
                 }
                 val analysis = ImageAnalysis.Builder()
-                    .setTargetResolution(Size(1280, 720))
+                    .setTargetResolution(Size(960, 540))
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
 
@@ -217,14 +246,19 @@ class MainActivity : AppCompatActivity() {
                     try {
                         val client = streamClient
                         if (client?.isConnected == true) {
-                            val jpeg = imageToJpeg(image)
-                            if (jpeg != null) {
-                                client.sendFrame(
-                                    jpeg,
-                                    image.width,
-                                    image.height,
-                                    image.imageInfo.rotationDegrees,
-                                )
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastFrameAtMs >= 66L) {
+                                lastFrameAtMs = now
+                                val jpeg = imageToJpeg(image)
+                                if (jpeg != null) {
+                                    client.sendFrame(
+                                        jpeg,
+                                        image.width,
+                                        image.height,
+                                        image.imageInfo.rotationDegrees,
+                                        mirrorToggle.isChecked,
+                                    )
+                                }
                             }
                         }
                     } catch (error: Exception) {
@@ -237,9 +271,15 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 provider.unbindAll()
+                val selector = if (useFrontCamera) {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                }
+                previewView.scaleX = if (useFrontCamera && mirrorToggle.isChecked) -1f else 1f
                 provider.bindToLifecycle(
                     this,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    selector,
                     preview,
                     analysis,
                 )
@@ -287,7 +327,7 @@ class MainActivity : AppCompatActivity() {
 
         val output = ByteArrayOutputStream()
         val yuv = YuvImage(nv21, ImageFormat.NV21, width, height, null)
-        val success = yuv.compressToJpeg(Rect(0, 0, width, height), 80, output)
+        val success = yuv.compressToJpeg(Rect(0, 0, width, height), 72, output)
         return if (success) output.toByteArray() else null
     }
 
