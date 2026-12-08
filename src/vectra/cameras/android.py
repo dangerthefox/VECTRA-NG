@@ -64,7 +64,11 @@ class NetworkCameraSource(CameraSource):
             self._open = True
 
     def push_jpeg(
-        self, sequence: int, payload: bytes, rotation_degrees: int = 0, mirror_horizontal: bool = False
+        self,
+        sequence: int,
+        payload: bytes,
+        rotation_degrees: int = 0,
+        mirror_horizontal: bool = False,
     ) -> None:
         if rotation_degrees not in (0, 90, 180, 270):
             raise ValueError("rotation_degrees must be 0, 90, 180, or 270.")
@@ -86,7 +90,13 @@ class NetworkCameraSource(CameraSource):
                 f"Android camera '{self.device.device_id}' is not running."
             )
         try:
-            sequence, timestamp_ns, rotation_degrees, mirror_horizontal, payload = self._frames.get_nowait()
+            (
+                sequence,
+                timestamp_ns,
+                rotation_degrees,
+                mirror_horizontal,
+                payload,
+            ) = self._frames.get_nowait()
         except Empty:
             return None
 
