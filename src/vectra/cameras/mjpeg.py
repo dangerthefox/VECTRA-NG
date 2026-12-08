@@ -28,6 +28,7 @@ class MjpegCameraSource(CameraSource):
         password: str = "",
         queue_size: int = 2,
         cv2_module: Any | None = None,
+        numpy_module: Any | None = None,
         timeout_seconds: float = 5.0,
     ) -> None:
         if not device_id.strip() or not url.lower().startswith(("http://", "https://")):
@@ -37,6 +38,7 @@ class MjpegCameraSource(CameraSource):
         self.username = username
         self.password = password
         self._cv2 = cv2_module
+        self._numpy = numpy_module
         self._timeout = timeout_seconds
         self._frames: Queue[tuple[int, int, bytes]] = Queue(maxsize=max(1, queue_size))
         self._stop = Event()
@@ -136,8 +138,18 @@ class MjpegCameraSource(CameraSource):
             except ImportError as exc:
                 raise CameraUnavailableError("OpenCV is required to decode MJPEG streams.") from exc
             self._cv2 = cv2
-        import numpy as np
-        image = self._cv2.imdecode(np.frombuffer(payload, dtype=np.uint8), self._cv2.IMREAD_COLOR)
+        if self._numpy is None:
+            try:
+                import numpy as np
+            except ImportError as exc:
+                raise CameraUnavailableError(
+                    "NumPy is required to decode MJPEG streams."
+                ) from exc
+            self._numpy = np
+        image = self._cv2.imdecode(
+            self._numpy.frombuffer(payload, dtype=self._numpy.uint8),
+            self._cv2.IMREAD_COLOR,
+        )
         if image is None:
             return None
         return CameraFrame(self.device.device_id, sequence, timestamp_ns, image)
