@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Bundle
 import android.view.Gravity
+import android.util.Size
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -190,6 +191,7 @@ class MainActivity : ComponentActivity() {
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
             imageCapture = ImageCapture.Builder()
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                .setTargetResolution(Size(960, 540))
                 .setJpegQuality(72)
                 .build()
             provider.unbindAll()
@@ -258,7 +260,7 @@ class MainActivity : ComponentActivity() {
                     }
                 } finally {
                     image.close()
-                    if (streaming) scheduleFrame()
+                    if (streaming) worker.schedule({ scheduleFrame() }, 66, TimeUnit.MILLISECONDS)
                 }
             }
             override fun onError(exception: ImageCaptureException) {
