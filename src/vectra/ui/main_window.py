@@ -6,7 +6,7 @@ import socket
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 from vectra.app.services import AppServices
 from vectra.cameras import (
     AndroidCameraHub,
+    CameraDevice,
     CameraManager,
     MjpegCameraSource,
     OpenCVCameraSource,
@@ -275,7 +276,17 @@ class CameraPage(QWidget):
         host = parsed.hostname or ""
         if parsed.port is not None:
             host = f"{host}:{parsed.port}"
-        return urlunsplit((parsed.scheme, host, parsed.path, parsed.query, parsed.fragment))
+        safe_query = urlencode(
+            [
+                (key, value)
+                for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+                if not any(
+                    secret in key.lower()
+                    for secret in ("token", "password", "passwd", "secret", "auth", "api_key")
+                )
+            ]
+        )
+        return urlunsplit((parsed.scheme, host, parsed.path, safe_query, parsed.fragment))
 
     def export_camera_profile(self) -> None:
         destination, _ = QFileDialog.getSaveFileName(
@@ -361,6 +372,12 @@ class CameraPage(QWidget):
                     self._manager.register(camera)
                     self._mjpeg_sources[camera_id] = camera
                     added += 1
+                elif backend == "opencv" and isinstance(item.get("index"), int):
+                    camera = OpenCVCameraSource(
+                        CameraDevice(camera_id, name, "opencv", item["index"])
+                    )
+                    self._manager.register(camera)
+                    added += 1
                 else:
                     # Android and USB entries are setup references: those devices
                     # must reconnect or be rediscovered before they can be opened.
@@ -369,7 +386,7 @@ class CameraPage(QWidget):
             self.refresh_diagnostics()
             QMessageBox.information(
                 self, "Camera setup imported",
-                f"Restored {added} MJPEG camera(s). {skipped} other or duplicate "
+                f"Restored {added} IP/USB camera profile(s). {skipped} Android, invalid, or duplicate "
                 "entry/entries were skipped; Android phones reconnect automatically "
                 "when their app connects, and USB cameras can be rediscovered.",
             )
