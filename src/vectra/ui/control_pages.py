@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QSpinBox,
+    QScrollArea,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -68,6 +69,14 @@ class CalibrationPage(QWidget):
         self._calibrator: ChessboardCalibrator | None = None
         self._calibrators: dict[str, ChessboardCalibrator] = {}
         self._aruco_detector = MultiDictionaryArucoDetector()
+        self._auto_intrinsics = False
+        self._auto_extrinsics = False
+        self._auto_capture_timer = QTimer(self)
+        self._auto_capture_timer.setInterval(650)
+        self._auto_capture_timer.timeout.connect(self._auto_capture_step)
+        self._auto_extrinsics_timer = QTimer(self)
+        self._auto_extrinsics_timer.setInterval(700)
+        self._auto_extrinsics_timer.timeout.connect(self._auto_extrinsics_step)
         self._capture_timer = QTimer(self)
         self._capture_timer.setInterval(33)
         self._capture_timer.timeout.connect(self._read_calibration_frame)
@@ -75,9 +84,18 @@ class CalibrationPage(QWidget):
         self._camera_refresh_timer.setInterval(1000)
         self._camera_refresh_timer.timeout.connect(self.refresh_camera_list)
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(26, 22, 26, 22)
-        root.setSpacing(16)
+        page_layout = QVBoxLayout(self)
+        page_layout.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        content = QWidget()
+        content.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        root = QVBoxLayout(content)
+        root.setContentsMargins(24, 20, 24, 24)
+        root.setSpacing(14)
+        scroll.setWidget(content)
+        page_layout.addWidget(scroll)
         root.addLayout(
             _heading(
                 "Room calibration",
@@ -91,52 +109,71 @@ class CalibrationPage(QWidget):
         capture_card = _panel()
         capture_layout = QVBoxLayout(capture_card)
         capture_layout.addWidget(QLabel("1 · CAMERA INTRINSICS"))
-        controls = QHBoxLayout()
+        controls = QGridLayout()
         self.camera_select = QComboBox()
         refresh_cameras = QPushButton("Refresh cameras")
         refresh_cameras.clicked.connect(self.refresh_cameras)
-        start = QPushButton("Start capture")
+        start = QPushButton("Start camera")
         start.setObjectName("primary")
         start.clicked.connect(self.start_capture)
+        stop = QPushButton("Stop camera")
+        stop.clicked.connect(self.stop_capture)
         capture = QPushButton("Capture view")
         capture.clicked.connect(self.capture_view)
         solve = QPushButton("Solve intrinsics")
         solve.clicked.connect(self.solve_intrinsics)
-        stop = QPushButton("Stop")
-        stop.clicked.connect(self.stop_capture)
         reset = QPushButton("Reset samples")
         reset.clicked.connect(self.reset_samples)
-        controls.addWidget(self.camera_select, 1)
-        controls.addWidget(refresh_cameras)
-        controls.addWidget(start)
-        controls.addWidget(capture)
-        controls.addWidget(solve)
-        controls.addWidget(stop)
-        controls.addWidget(reset)
+        self.auto_intrinsics_button = QPushButton("Start auto calibration")
+        self.auto_intrinsics_button.setObjectName("primary")
+        self.auto_intrinsics_button.setCheckable(True)
+        self.auto_intrinsics_button.toggled.connect(self.toggle_auto_intrinsics)
+        controls.addWidget(self.camera_select, 0, 0, 1, 2)
+        controls.addWidget(refresh_cameras, 0, 2)
+        controls.addWidget(start, 1, 0)
+        controls.addWidget(stop, 1, 1)
+        controls.addWidget(capture, 1, 2)
+        controls.addWidget(solve, 2, 0)
+        controls.addWidget(reset, 2, 1)
+        controls.addWidget(self.auto_intrinsics_button, 2, 2)
         capture_layout.addLayout(controls)
         marker_controls = QHBoxLayout()
-        solve_extrinsics = QPushButton("Solve camera room pose")
+        solve_extrinsics = QPushButton("Solve room pose now")
         solve_extrinsics.clicked.connect(self.solve_extrinsics)
+        self.auto_extrinsics_button = QPushButton("Auto-detect room markers")
+        self.auto_extrinsics_button.setCheckable(True)
+        self.auto_extrinsics_button.toggled.connect(self.toggle_auto_extrinsics)
         marker_controls.addWidget(solve_extrinsics)
+        marker_controls.addWidget(self.auto_extrinsics_button)
         capture_layout.addLayout(marker_controls)
 
         self.capture_preview = QLabel(
             "Start a camera to view the 9 × 6 inner-corner chessboard (24 mm squares)."
         )
         self.capture_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.capture_preview.setMinimumSize(640, 300)
+        self.capture_preview.setMinimumSize(240, 220)
         self.capture_preview.setSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Expanding,
         )
         self.capture_preview.setObjectName("preview")
-        capture_layout.addWidget(self.capture_preview)
+        capture_layout.addWidget(self.capture_preview, 1)
         self.capture_status = QLabel(
             "Collect at least 8 varied chessboard views for each camera."
         )
         self.capture_status.setObjectName("muted")
         self.capture_status.setWordWrap(True)
         capture_layout.addWidget(self.capture_status)
+        auto_help = QLabel(
+            "Auto calibration watches for the 9 × 6 chessboard and collects varied "
+            "views while you slowly move and tilt it. It solves after 12 accepted views. "
+            "For room pose, first save accurate marker corner coordinates and solve "
+            "intrinsics; auto-detection then solves when at least two known room markers "
+            "are visible together."
+        )
+        auto_help.setWordWrap(True)
+        auto_help.setObjectName("muted")
+        capture_layout.addWidget(auto_help)
         self.draft_status = QLabel()
         self.draft_status.setObjectName("muted")
         self.draft_status.setWordWrap(True)
@@ -381,6 +418,96 @@ class CalibrationPage(QWidget):
             )
         )
 
+    def toggle_auto_intrinsics(self, enabled: bool) -> None:
+        self._auto_intrinsics = enabled
+        if enabled:
+            if self._active_camera_id is None:
+                self.auto_intrinsics_button.setChecked(False)
+                self.capture_status.setText("Start a camera before auto calibration.")
+                return
+            if self._calibrator is None:
+                self.auto_intrinsics_button.setChecked(False)
+                self.capture_status.setText("Select and start a camera first.")
+                return
+            self._auto_capture_timer.start()
+            self.auto_intrinsics_button.setText("Stop auto calibration")
+            self.capture_status.setText(
+                "Auto calibration running. Move the chessboard slowly through different "
+                "angles, distances and image positions."
+            )
+        else:
+            self._auto_capture_timer.stop()
+            self.auto_intrinsics_button.setText("Start auto calibration")
+
+    def _auto_capture_step(self) -> None:
+        if not self._auto_intrinsics or self._calibrator is None or self._latest_frame is None:
+            return
+        accepted = self._calibrator.add_frame(self._latest_frame.image)
+        count = self._calibrator.sample_count
+        self.capture_status.setText(
+            f"Auto calibration · {count}/12 useful views captured. "
+            "Keep moving the board to new angles and positions."
+        )
+        if count >= 12:
+            self.toggle_auto_intrinsics(False)
+            self.auto_intrinsics_button.setChecked(False)
+            self.solve_intrinsics()
+        elif not accepted and count == 0:
+            self.capture_status.setText(
+                "Looking for the full 9 × 6 chessboard. Keep all inner corners visible."
+            )
+
+    def toggle_auto_extrinsics(self, enabled: bool) -> None:
+        self._auto_extrinsics = enabled
+        if enabled:
+            if self._active_camera_id is None:
+                self.auto_extrinsics_button.setChecked(False)
+                self.marker_status.setText("Start a camera before auto room-pose detection.")
+                return
+            if self._services.intrinsics_drafts.get(self._active_camera_id) is None:
+                self.auto_extrinsics_button.setChecked(False)
+                self.marker_status.setText("Solve this camera's intrinsics first.")
+                return
+            if not self._services.marker_definitions:
+                self.auto_extrinsics_button.setChecked(False)
+                self.marker_status.setText("Save a room-marker layout first.")
+                return
+            self._auto_extrinsics_timer.start()
+            self.auto_extrinsics_button.setText("Stop auto-detection")
+            self.marker_status.setText(
+                "Scanning for at least two known room markers in the live camera view…"
+            )
+        else:
+            self._auto_extrinsics_timer.stop()
+            self.auto_extrinsics_button.setText("Auto-detect room markers")
+
+    def _auto_extrinsics_step(self) -> None:
+        if not self._auto_extrinsics or self._latest_frame is None:
+            return
+        try:
+            observations = self._aruco_detector.detect(self._latest_frame.image)
+            known = {
+                (item.dictionary_name, item.marker_id)
+                for item in observations
+                if any(
+                    marker.dictionary_name == item.dictionary_name
+                    and marker.marker_id == item.marker_id
+                    for marker in self._services.marker_definitions
+                )
+            }
+            if len(known) < 2:
+                self.marker_status.setText(
+                    f"Auto room-pose scan · found {len(known)} known marker(s); "
+                    "show at least two at once."
+                )
+                return
+            self.solve_extrinsics(observations=observations)
+            if self._services.extrinsics_drafts.get(self._active_camera_id or ""):
+                self.toggle_auto_extrinsics(False)
+                self.auto_extrinsics_button.setChecked(False)
+        except Exception as exc:
+            self.marker_status.setText(f"Auto room-pose scan: {exc}")
+
     def capture_view(self) -> None:
         if (
             self._active_camera_id is None
@@ -427,6 +554,8 @@ class CalibrationPage(QWidget):
         self._refresh_draft_status()
 
     def stop_capture(self) -> None:
+        self.toggle_auto_intrinsics(False)
+        self.toggle_auto_extrinsics(False)
         self._capture_timer.stop()
         if self._active_camera_id is not None:
             try:
@@ -653,7 +782,7 @@ class CalibrationPage(QWidget):
             return
         self.marker_status.setText(f"Exported room marker layout to {destination}.")
 
-    def solve_extrinsics(self) -> None:
+    def solve_extrinsics(self, observations: Any | None = None) -> None:
         camera_id = self._active_camera_id
         if camera_id is None or self._latest_frame is None:
             self.marker_status.setText("Start the selected camera before solving its room pose.")
@@ -668,7 +797,8 @@ class CalibrationPage(QWidget):
             self.marker_status.setText("Load a room marker layout first.")
             return
         try:
-            observations = self._aruco_detector.detect(self._latest_frame.image)
+            if observations is None:
+                observations = self._aruco_detector.detect(self._latest_frame.image)
             extrinsics = estimate_camera_extrinsics(
                 camera_id,
                 observations,
@@ -761,6 +891,8 @@ class CalibrationPage(QWidget):
     def closeEvent(self, event: Any) -> None:
         self.stop_capture()
         self._camera_refresh_timer.stop()
+        self._auto_capture_timer.stop()
+        self._auto_extrinsics_timer.stop()
         super().closeEvent(event)
 
 
