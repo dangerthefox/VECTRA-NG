@@ -86,6 +86,11 @@ class MjpegCameraSource(CameraSource):
         self._pending_fingerprint: str | None = None
         self._approved_fingerprint: str | None = None
         self._rejected = False
+        self._dropped_frames = 0
+
+    @property
+    def dropped_frames(self) -> int:
+        return self._dropped_frames
 
     @property
     def device(self) -> CameraDevice:
@@ -204,6 +209,7 @@ class MjpegCameraSource(CameraSource):
                                         self._frames.get_nowait()
                                     except Empty:
                                         pass
+                                    self._dropped_frames += 1
                                     self._frames.put_nowait(item)
                     break
                 except URLError as exc:
