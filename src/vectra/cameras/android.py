@@ -33,7 +33,7 @@ class NetworkCameraSource(CameraSource):
         if queue_size < 1:
             raise ValueError("queue_size must be positive.")
         self._device = CameraDevice(device_id, name, "android")
-        self._frames: Queue[tuple[int, int, int, bool, bytes]] = Queue(maxsize=queue_size)
+        self._frames: Queue[CameraFrame] = Queue(maxsize=queue_size)
         self._cv2 = cv2_module
         self._numpy = numpy_module
         self._open = False
@@ -72,39 +72,11 @@ class NetworkCameraSource(CameraSource):
     ) -> None:
         if rotation_degrees not in (0, 90, 180, 270):
             raise ValueError("rotation_degrees must be 0, 90, 180, or 270.")
-        item = (sequence, time.monotonic_ns(), rotation_degrees, mirror_horizontal, payload)
-        try:
-            self._frames.put_nowait(item)
-        except Full:
-            try:
-                self._frames.get_nowait()
-            except Empty:
-                pass
-            with self._lock:
-                self._dropped_frames += 1
-            self._frames.put_nowait(item)
-
-    def read(self) -> CameraFrame | None:
-        if not self.is_open:
-            raise CameraNotRunningError(
-                f"Android camera '{self.device.device_id}' is not running."
-            )
-        try:
-            (
-                sequence,
-                timestamp_ns,
-                rotation_degrees,
-                mirror_horizontal,
-                payload,
-            ) = self._frames.get_nowait()
-        except Empty:
-            return None
-
         cv2, np = self._get_decode_modules()
         encoded = np.frombuffer(payload, dtype=np.uint8)
         image = cv2.imdecode(encoded, cv2.IMREAD_COLOR)
         if image is None:
-            return None
+            return
         if rotation_degrees:
             rotation_codes = {
                 90: cv2.ROTATE_90_CLOCKWISE,
@@ -114,13 +86,33 @@ class NetworkCameraSource(CameraSource):
             image = cv2.rotate(image, rotation_codes[rotation_degrees])
         if mirror_horizontal:
             image = cv2.flip(image, 1)
-        return CameraFrame(
+        frame = CameraFrame(
             camera_id=self.device.device_id,
             sequence=sequence,
-            timestamp_ns=timestamp_ns,
+            timestamp_ns=time.monotonic_ns(),
             image=image,
             rotation_degrees=0,
         )
+        try:
+            self._frames.put_nowait(frame)
+        except Full:
+            try:
+                self._frames.get_nowait()
+            except Empty:
+                pass
+            with self._lock:
+                self._dropped_frames += 1
+            self._frames.put_nowait(frame)
+
+    def read(self) -> CameraFrame | None:
+        if not self.is_open:
+            raise CameraNotRunningError(
+                f"Android camera '{self.device.device_id}' is not running."
+            )
+        try:
+            return self._frames.get_nowait()
+        except Empty:
+            return None
 
     def close(self) -> None:
         with self._lock:
