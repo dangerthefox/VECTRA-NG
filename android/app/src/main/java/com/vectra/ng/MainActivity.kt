@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
     private var currentFps = 0.0
     private var retryAfterMs = 0L
     private var reconnectDelayMs = 1000L
+    @Volatile private var captureStartedAtNs = 0L
 
     private val cameraPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -328,6 +329,7 @@ class MainActivity : ComponentActivity() {
             runOnUiThread { if (streaming) stopStreaming() }
             return
         }
+        captureStartedAtNs = System.nanoTime()
         capture.takePicture(cameraExecutor, object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
                 var jpeg: ByteArray? = null
@@ -348,16 +350,22 @@ class MainActivity : ComponentActivity() {
                     showStatus("Frame read failed: ${error.localizedMessage}")
                 } finally {
                     image.close()
-                    scheduleNextFrame(66)
+                    scheduleNextFrameAfterCapture()
                 }
                 if (jpeg != null && streaming) enqueueFrame(jpeg, width, height)
             }
 
             override fun onError(exception: ImageCaptureException) {
                 showStatus("Capture error: ${exception.message}")
-                scheduleNextFrame(150)
+                scheduleNextFrameAfterCapture()
             }
         })
+    }
+
+    private fun scheduleNextFrameAfterCapture() {
+        val elapsedMs = (System.nanoTime() - captureStartedAtNs) / 1_000_000L
+        val delayMs = (66L - elapsedMs).coerceAtLeast(0L)
+        scheduleNextFrame(delayMs)
     }
 
     private fun enqueueFrame(jpeg: ByteArray, width: Int, height: Int) {
