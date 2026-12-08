@@ -100,7 +100,7 @@ class AndroidStreamReceiver:
                 lambda: _TelemetryProtocol(self), local_addr=(self.host, self.udp_port)
             )
             self._udp_transport = transport
-        except BaseException:
+        except (Exception, asyncio.CancelledError):
             if self._server is not None:
                 self._server.close()
                 await self._server.wait_closed()
