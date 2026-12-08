@@ -32,6 +32,9 @@ class FakeCV2:
     def rotate(self, image: dict[str, Any], code: int) -> dict[str, Any]:
         return {"payload": image["payload"], "rotation": code}
 
+    def flip(self, image: dict[str, Any], code: int) -> dict[str, Any]:
+        return {"payload": image["payload"], "mirror": code}
+
 
 def test_network_camera_source_keeps_latest_frames_and_counts_drops() -> None:
     source = NetworkCameraSource(
@@ -147,3 +150,19 @@ def test_android_camera_source_applies_camera_rotation() -> None:
     assert frame is not None
     assert frame.image == {"payload": b"jpeg", "rotation": 90}
     assert frame.rotation_degrees == 0
+
+
+def test_android_camera_source_applies_horizontal_mirroring() -> None:
+    source = NetworkCameraSource(
+        "phone_front",
+        "Front Phone",
+        cv2_module=FakeCV2(),
+        numpy_module=FakeNumpy(),
+    )
+    source.push_jpeg(4, b"jpeg", mirror_horizontal=True)
+    source.open()
+
+    frame = source.read()
+
+    assert frame is not None
+    assert frame.image == {"payload": b"jpeg", "mirror": 1}
