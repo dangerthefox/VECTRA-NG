@@ -211,14 +211,14 @@ class MainActivity : AppCompatActivity() {
         }
         streamClient?.close()
         streamClient = client
-        setStatus("Connecting to $host:$port ...")
+        setStatus("Opening camera preview and connecting to $host:$port ...")
+        startCamera()
         networkExecutor.execute {
             try {
                 client.connect()
                 runOnUiThread {
                     if (streamClient === client) {
-                        setStatus("Connected. Starting camera stream.")
-                        startCamera()
+                        setStatus("Connected. Streaming camera frames to VECTRA-NG.")
                     } else {
                         client.close()
                     }
