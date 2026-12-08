@@ -27,6 +27,19 @@ An Android IP camera app can be used instead of the VECTRA Camera app:
 
 Keep the phone and PC on the same LAN. The IP camera stream must be reachable from the PC; use the app's actual MJPEG URL if it differs. Basic-authenticated MJPEG URLs can be configured through the source API; the camera page currently accepts a URL only.
 
+## Camera setup profiles and diagnostics
+
+The Cameras page can export the current camera setup to a versioned JSON file and import it later.
+
+- MJPEG/IP camera profiles restore the camera ID, display name, and stream URL.
+- USB camera profiles restore the configured OpenCV camera index.
+- Android phone entries preserve their device IDs and connection type; phones reconnect through the VECTRA Camera app when they connect to the hub.
+- The export also records the Android hub TCP port and the native app's preferred 960×540, 15 FPS, quality-72 stream settings.
+- URL user information and query parameters with common credential names are excluded from exports. Review exported URLs before sharing them.
+- Live diagnostics show source type, connection status, observed FPS, age of the last received frame, and dropped-frame count.
+
+Profiles do not contain calibration data or camera passwords. Importing a profile registers USB/IP camera sources but does not automatically start their streams.
+
 ## HTTPS certificate fingerprint approval
 
 For HTTPS MJPEG URLs with a self-signed or otherwise untrusted certificate, VECTRA reads the server certificate and displays its SHA-256 fingerprint. The user must explicitly choose **Accept fingerprint** or **Reject**.
