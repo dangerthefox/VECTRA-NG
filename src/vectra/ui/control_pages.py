@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QPlainTextEdit,
     QPushButton,
     QSpinBox,
     QSizePolicy,
@@ -113,11 +114,8 @@ class CalibrationPage(QWidget):
         controls.addWidget(reset)
         capture_layout.addLayout(controls)
         marker_controls = QHBoxLayout()
-        load_markers = QPushButton("Load room marker layout…")
-        load_markers.clicked.connect(self.import_marker_layout)
         solve_extrinsics = QPushButton("Solve camera room pose")
         solve_extrinsics.clicked.connect(self.solve_extrinsics)
-        marker_controls.addWidget(load_markers)
         marker_controls.addWidget(solve_extrinsics)
         capture_layout.addLayout(marker_controls)
 
@@ -149,6 +147,37 @@ class CalibrationPage(QWidget):
         self.marker_status.setWordWrap(True)
         capture_layout.addWidget(self.marker_status)
         root.addWidget(capture_card)
+
+        marker_card = _panel()
+        marker_layout = QVBoxLayout(marker_card)
+        marker_layout.addWidget(QLabel("2 · ROOM MARKER LAYOUT"))
+        marker_help = QLabel(
+            "Edit fixed room-marker geometry in meters. Each marker needs four 3D "
+            "corners in ArUco corner order: top-left, top-right, bottom-right, "
+            "bottom-left as viewed from the marker's printed face. Use a consistent "
+            "room coordinate frame for every camera."
+        )
+        marker_help.setWordWrap(True)
+        marker_help.setObjectName("muted")
+        marker_layout.addWidget(marker_help)
+        self.marker_editor = QPlainTextEdit()
+        self.marker_editor.setMinimumHeight(190)
+        self.marker_editor.setPlaceholderText("Room marker layout JSON…")
+        self.marker_editor.setPlainText(self._marker_layout_json())
+        marker_layout.addWidget(self.marker_editor)
+        marker_actions = QHBoxLayout()
+        import_markers = QPushButton("Import JSON…")
+        import_markers.clicked.connect(self.import_marker_layout)
+        apply_markers = QPushButton("Apply & save layout")
+        apply_markers.setObjectName("primary")
+        apply_markers.clicked.connect(self.apply_marker_layout)
+        export_markers = QPushButton("Export JSON…")
+        export_markers.clicked.connect(self.export_marker_layout)
+        marker_actions.addWidget(import_markers)
+        marker_actions.addWidget(apply_markers)
+        marker_actions.addWidget(export_markers)
+        marker_layout.addLayout(marker_actions)
+        root.addWidget(marker_card)
 
         profile_card = _panel()
         profile_layout = QVBoxLayout(profile_card)
@@ -187,11 +216,10 @@ class CalibrationPage(QWidget):
         info = QVBoxLayout(instructions)
         info.addWidget(QLabel("ROOM EXTRINSICS"))
         details = QLabel(
-            "After intrinsics are solved, define the measured 3D corners of fixed "
-            "room ArUco markers and solve each camera's room pose. A valid profile "
-            "needs at least two cameras with both intrinsics and extrinsics. "
-            "The marker-placement editor and guided extrinsics capture are the next "
-            "calibration milestone; live output remains locked until a valid profile is loaded."
+            "After intrinsics are solved, measure and enter the 3D corners of fixed "
+            "room ArUco markers in the editor above, then solve each camera's room "
+            "pose. A valid profile needs at least two cameras with both intrinsics "
+            "and extrinsics. Live output remains locked until a valid profile is loaded."
         )
         details.setWordWrap(True)
         info.addWidget(details)
@@ -362,6 +390,91 @@ class CalibrationPage(QWidget):
                 "No saved profiles found. Import a complete profile after solving room extrinsics."
             )
 
+    def _marker_layout_json(self) -> str:
+        if self._services.marker_definitions:
+            markers = [
+                {
+                    "dictionary_name": marker.dictionary_name,
+                    "marker_id": marker.marker_id,
+                    "corners_world_m": marker.corners_world_m,
+                }
+                for marker in self._services.marker_definitions
+            ]
+        else:
+            # Editable starter example only; it is not saved until Apply is pressed.
+            markers = [
+                {
+                    "dictionary_name": "DICT_6X6_250",
+                    "marker_id": 0,
+                    "corners_world_m": [
+                        [-0.05, 0.05, 1.5],
+                        [0.05, 0.05, 1.5],
+                        [0.05, -0.05, 1.5],
+                        [-0.05, -0.05, 1.5],
+                    ],
+                }
+            ]
+        return json.dumps(
+            {
+                "format_version": 1,
+                "world_frame": self._services.marker_world_frame,
+                "markers": markers,
+            },
+            indent=2,
+        )
+
+    def _parse_marker_editor(self) -> tuple[str, tuple[RoomMarkerDefinition, ...]]:
+        payload = json.loads(self.marker_editor.toPlainText())
+        if isinstance(payload, dict):
+            items = payload.get("markers", [])
+            world_frame = str(payload.get("world_frame", "room-origin")).strip()
+        else:
+            items = payload
+            world_frame = "room-origin"
+        if not world_frame:
+            raise ValueError("World frame name cannot be empty.")
+        if not isinstance(items, list) or not items:
+            raise ValueError("Add at least one marker to the markers array.")
+        definitions: list[RoomMarkerDefinition] = []
+        identities: set[tuple[str, int]] = set()
+        for index, item in enumerate(items):
+            if not isinstance(item, dict):
+                raise ValueError(f"Marker {index + 1} must be a JSON object.")
+            dictionary_name = str(item["dictionary_name"]).strip()
+            marker_id = int(item["marker_id"])
+            if not dictionary_name or marker_id < 0:
+                raise ValueError(f"Marker {index + 1} needs a dictionary and non-negative ID.")
+            identity = (dictionary_name, marker_id)
+            if identity in identities:
+                raise ValueError(
+                    f"Duplicate marker: {dictionary_name} / ID {marker_id}."
+                )
+            identities.add(identity)
+            corners = tuple(
+                (float(point[0]), float(point[1]), float(point[2]))
+                for point in item["corners_world_m"]
+            )
+            definitions.append(
+                RoomMarkerDefinition(
+                    dictionary_name=dictionary_name,
+                    marker_id=marker_id,
+                    corners_world_m=corners,
+                )
+            )
+        return world_frame, tuple(definitions)
+
+    def apply_marker_layout(self) -> None:
+        try:
+            world_frame, definitions = self._parse_marker_editor()
+            self._services.save_marker_definitions(definitions, world_frame)
+        except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            self.marker_status.setText(f"Marker layout not saved: {exc}")
+            return
+        self.world_frame_input.setText(world_frame)
+        self.marker_status.setText(
+            f"Saved {len(definitions)} room markers in world frame '{world_frame}'."
+        )
+
     def import_marker_layout(self) -> None:
         source, _selected_filter = QFileDialog.getOpenFileName(
             self,
@@ -373,31 +486,32 @@ class CalibrationPage(QWidget):
             return
         try:
             payload = json.loads(Path(source).read_text(encoding="utf-8"))
-            items = payload.get("markers", []) if isinstance(payload, dict) else payload
-            definitions = tuple(
-                RoomMarkerDefinition(
-                    dictionary_name=str(item["dictionary_name"]),
-                    marker_id=int(item["marker_id"]),
-                    corners_world_m=tuple(
-                        (float(point[0]), float(point[1]), float(point[2]))
-                        for point in item["corners_world_m"]
-                    ),
-                )
-                for item in items
-            )
-            world_frame = (
-                str(payload.get("world_frame", "room-origin"))
-                if isinstance(payload, dict)
-                else "room-origin"
-            )
-            self._services.save_marker_definitions(definitions, world_frame)
-        except Exception as exc:
+            self.marker_editor.setPlainText(json.dumps(payload, indent=2))
+            self.apply_marker_layout()
+        except (OSError, json.JSONDecodeError, TypeError) as exc:
             self.marker_status.setText(f"Marker layout import failed: {exc}")
+
+    def export_marker_layout(self) -> None:
+        self.apply_marker_layout()
+        if not self._services.marker_definitions:
             return
-        self.world_frame_input.setText(world_frame)
-        self.marker_status.setText(
-            f"Loaded {len(definitions)} room markers in world frame '{world_frame}'."
+        destination, _selected_filter = QFileDialog.getSaveFileName(
+            self,
+            "Export room marker layout",
+            str(Path.home() / "vectra-room-markers.json"),
+            "Room marker layouts (*.json)",
         )
+        if not destination:
+            return
+        try:
+            Path(destination).write_text(
+                self._marker_layout_json() + "\\n",
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            self.marker_status.setText(f"Marker layout export failed: {exc}")
+            return
+        self.marker_status.setText(f"Exported room marker layout to {destination}.")
 
     def solve_extrinsics(self) -> None:
         camera_id = self._active_camera_id
